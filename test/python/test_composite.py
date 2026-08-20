@@ -1,3 +1,4 @@
+import gc
 import numpy as np
 import pickle
 import pytest
@@ -224,6 +225,23 @@ class TestEmptyEdgeCases:
     def test_empty_transport(self):
         with pytest.raises(ValueError, match="Cannot instantiate"):
             ct.Transport()
+
+
+@pytest.mark.parametrize("factory", [
+    lambda: ct.Solution("h2o2.yaml"),
+    lambda: ct.IdealGasReactor(ct.Solution("h2o2.yaml")),
+], ids=["Solution", "Reactor"])
+def test_freed_without_gc(factory):
+    # A reference cycle would keep the C++ objects alive until the next GC pass, which
+    # is not triggered by the (Python-invisible) memory these objects own.
+    gc.collect()
+    gc.disable()
+    try:
+        obj = factory()
+        del obj
+        assert gc.collect() == 0
+    finally:
+        gc.enable()
 
 
 class TestSolutionArray:

@@ -537,14 +537,20 @@ def _assign_Solution(soln: _SolutionBase, cxx_soln: shared_ptr[CxxSolution],
     # object may have already been destroyed depending on ownership.
     soln.weak_base = weak_ptr[CxxSolution](cxx_soln)
 
+    # Use a borrowed pointer to avoid the reference cycle soln -> callback -> soln,
+    # which would delay freeing the C++ objects until the next cyclic GC pass. The
+    # pointer remains valid because `__del__` unregisters the callback.
+    soln_ptr: cython.pointer(PyObject) = cython.cast(cython.pointer(PyObject), soln)
+
     def assign_pointers():
-        soln.thermo = soln.base.thermo().get()
-        soln.kinetics = soln.base.kinetics().get()
-        soln.transport = soln.base.transport().get()
+        s: _SolutionBase = cython.cast(_SolutionBase, soln_ptr)
+        s.thermo = s.base.thermo().get()
+        s.kinetics = s.base.kinetics().get()
+        s.transport = s.base.transport().get()
     assign_pointers()
 
     soln.base.registerChangedCallback(
-        cython.cast(cython.pointer(PyObject), soln),
+        soln_ptr,
         pyOverride(cython.cast(cython.pointer(PyObject), assign_pointers), callback_v))
     # PyOverride only holds a weak reference to the function, so this also needs to be
     # stored on the Python Solution object to have the right lifetime
