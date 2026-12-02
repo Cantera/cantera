@@ -4504,4 +4504,3 @@ class TestNonIdealConstPressureEnergy:
         assert net.linear_solver_type == "GMRES"
         assert reactor.mass * reactor.phase.h == approx(H0, rel=1e-8)
         assert reactor.T > 1050.0
-
