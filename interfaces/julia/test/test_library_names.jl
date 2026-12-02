@@ -1,9 +1,6 @@
 # This file is part of Cantera. See License.txt in the top-level directory or
 # at https://cantera.org/license.txt for license and copyright information.
 
-# Library-name matching only: needs no built Cantera library, so it can also be run
-# on its own with `julia test/test_library_names.jl`.
-
 using Test
 
 module LibraryNames
@@ -13,7 +10,7 @@ end
 const LN = LibraryNames
 
 @testset "Shared library names" begin
-    @testset "Windows (gh-2192)" begin
+    @testset "Windows" begin
         # Files in build\lib after an MSVC build
         msvc = ["cantera.lib", "cantera_shared.dll", "cantera_shared.lib",
                 "cantera_shared.exp", "cantera_python3_15.dll"]
@@ -35,7 +32,7 @@ const LN = LibraryNames
         @test !("/usr/lib" in dirs)
     end
 
-    @testset "Linux and macOS (unchanged)" begin
+    @testset "Linux and macOS" begin
         @test LN.pick_library(["libcantera_shared.so", "libcantera.a"];
                               windows=false) == "libcantera_shared.so"
         @test LN.pick_library(["libcantera_shared.so.3.2.0"];

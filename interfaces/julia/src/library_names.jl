@@ -19,7 +19,7 @@ function library_names(; windows::Bool = Sys.iswindows())
         return ["cantera_shared.dll", "cantera.dll",
                 "libcantera_shared.dll", "libcantera.dll"]
     end
-    return ["libcantera.so", "libcantera.dylib", "libcantera.so.3",
+    return ["libcantera.so", "libcantera.dylib", "libcantera.so.4",
             "libcantera_shared.so", "libcantera_shared.dylib", "cantera"]
 end
 
