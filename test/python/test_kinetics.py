@@ -1970,6 +1970,7 @@ def test_noninteger_stoichiometry_in_equation():
     }, gas))
     rxn = gas.reaction(0)
     assert "0.9999999375 BIN" in rxn.equation
+    assert "0.9999999375 BIN" in rxn.input_data["equation"]
     rebuilt = ct.Reaction.from_dict(rxn.input_data, gas)
     assert rebuilt.products["BIN"] == 0.9999999375
     # ordinary coefficients keep their usual appearance
