@@ -1033,9 +1033,9 @@ jobs:
       timeout-minutes: 1
       run: |
         wget ${INTEL_REPO}/intel-gpg-keys/${INTEL_KEY}
-        sudo apt-key add ${INTEL_KEY}
+        gpg --dearmor < ${INTEL_KEY} | sudo tee /usr/share/keyrings/oneapi-archive-keyring.gpg > /dev/null
         rm ${INTEL_KEY}
-        echo "deb ${INTEL_REPO}/oneapi all main" | sudo tee /etc/apt/sources.list.d/oneAPI.list
+        echo "deb [signed-by=/usr/share/keyrings/oneapi-archive-keyring.gpg] ${INTEL_REPO}/oneapi all main" | sudo tee /etc/apt/sources.list.d/oneAPI.list
         sudo apt-get update
     - name: Install Intel oneAPI
       timeout-minutes: 15
