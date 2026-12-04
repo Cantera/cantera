@@ -349,7 +349,8 @@ string Reaction::reactantString() const
             result << " + ";
         }
         if (iter->second != 1.0) {
-            result << iter->second << " ";
+            // Shortest representation that round-trips exactly
+            result << fmt::format("{} ", iter->second);
         }
         result << iter->first;
     }
@@ -367,7 +368,8 @@ string Reaction::productString() const
             result << " + ";
         }
         if (iter->second != 1.0) {
-            result << iter->second << " ";
+            // Shortest representation that round-trips exactly
+            result << fmt::format("{} ", iter->second);
         }
         result << iter->first;
     }
