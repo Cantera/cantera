@@ -510,6 +510,9 @@ class _SolutionBase:
         """Restore Solution from pickled information."""
         yml = pkl
         self._cinit(yaml=yml)
+        # Unpickling bypasses __init__, which completes initialization of derived
+        # classes (for example, ThermoPhase sets up '_references')
+        self.__init__(yaml=yml)
 
     def __copy__(self) -> _Never:
         raise NotImplementedError('Solution object is not copyable')

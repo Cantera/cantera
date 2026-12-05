@@ -161,6 +161,21 @@ class TestPickle:
 
         assert gas2.transport_model == "multicomponent"
 
+    def test_pickle_gas_quantity(self):
+        # Regression test for https://github.com/Cantera/cantera/issues/2213
+        gas = ct.Solution("h2o2.yaml", transport_model=None)
+        gas.TPX = 500, 500000, "H2:.75,O2:.25"
+        gas2 = pickle.loads(pickle.dumps(gas))
+        q = ct.Quantity(gas2, mass=2.0)
+        assert q.mass == approx(2.0)
+        assert q.T == approx(gas.T)
+
+        # References are tracked, so species cannot be added while in use
+        species = ct.Species("XYZ", "H:1")
+        species.thermo = ct.ConstantCp(300, 3000, ct.one_atm, (300, 0, 0, 0))
+        with pytest.raises(ct.CanteraError, match="used by a Quantity"):
+            gas2.add_species(species)
+
     def test_pickle_interface(self):
         interface = ct.Interface("diamond.yaml", "diamond_100")
 
