@@ -952,6 +952,9 @@ class Parser:
         :param lines:
             A list of ``(line number, section name, line content, comment)`` tuples
         """
+        if not any(row[2].strip() for row in lines[1:]):
+            # Empty section: nothing besides the 'THERMO' keyword and 'END'
+            return
         TintDefault = float(lines[1, 2].split()[1])
         lines = lines[2:]
 
