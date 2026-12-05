@@ -114,6 +114,12 @@ class Testck2yaml:
         assert gas.n_species == 3
         assert gas.n_reactions == 0
 
+    def test_empty_thermo_section(self):
+        # An empty THERMO section in the input file, with data in a separate file
+        output = self.convert("empty-thermo-section.inp", thermo="dummy-thermo.dat")
+        gas = ct.Solution(output)
+        assert gas.species_names == ["H"]
+
     def test_missing_thermo(self):
         with pytest.raises(ck2yaml.InputError):
             self.convert('h2o2_missingThermo.inp')
