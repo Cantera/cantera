@@ -410,7 +410,7 @@ protected:
     vector<string> inputDirs;
 
     //! Versions of Python to consider when attempting to load user extensions
-    vector<string> m_pythonSearchVersions = {"3.14", "3.13", "3.12"};
+    vector<string> m_pythonSearchVersions = {"3.16", "3.15", "3.14", "3.13", "3.12"};
 
     //! Set of deprecation warnings that have been emitted (to suppress duplicates)
     set<string> warnings;
