@@ -175,7 +175,7 @@ static vector<atomicWeightData> atomicWeightTable {
     {"Rg", "roentgenium",    -1.0},
     {"Cn", "copernicium",    -1.0},
     {"Nh", "nihonium",       -1.0},
-    {"Gl", "flerovium",      -1.0},
+    {"Fl", "flerovium",      -1.0},
     {"Mc", "moscovium",      -1.0},
     {"Lv", "livermorium",    -1.0},
     {"Ts", "tennessine",     -1.0},
