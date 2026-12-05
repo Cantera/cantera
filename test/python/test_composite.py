@@ -780,6 +780,27 @@ class TestSolutionArrayIO:
         assert (list(yml1["arr"])[:4]
                 == ["generator", "cantera-version", "git-commit", "date"])
 
+    @pytest.mark.skipif("native" not in ct.hdf_support(),
+                        reason="Cantera compiled without HDF support")
+    def test_restore_missing_sub_h5(self):
+        with pytest.raises(ct.CanteraError, match="No group with name 'arr/two'"):
+            self.run_restore_missing_sub("h5")
+
+    def test_restore_missing_sub_yaml(self):
+        with pytest.raises(ct.CanteraError, match="No field or solution"):
+            self.run_restore_missing_sub("yaml")
+
+    def run_restore_missing_sub(self, mode):
+        outfile = self.test_work_path / f"solutionarray_missing_sub.{mode}"
+        states = ct.SolutionArray(self.gas, 3)
+        states.save(outfile, "arr", sub="one", overwrite=True)
+
+        b = ct.SolutionArray(self.gas)
+        b.restore(outfile, "arr", sub="one")
+        assert b.shape == states.shape
+
+        b.restore(outfile, "arr", sub="two")
+
     def run_overwrite(self, mode):
         outfile = self.test_work_path / f"solutionarray_overwrite.{mode}"
         outfile2 = self.test_work_path / f"solutionarray_fresh.{mode}"

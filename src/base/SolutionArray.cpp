@@ -1708,6 +1708,11 @@ void SolutionArray::readEntry(const string& fname, const string& name,
     string path = name;
     if (sub != "" && file.checkGroup(name + "/" + sub, true)) {
         path += "/" + sub;
+    } else if (sub != "" && file.checkGroup(name, true)
+               && file.readAttributes(name, false).hasKey("generator")) {
+        // sub-groups are mandatory for data written by Cantera 3.0 and newer
+        throw CanteraError("SolutionArray::readEntry",
+            "No group with name '{}' found in '{}'.", name + "/" + sub, fname);
     } else if (sub == "" && file.checkGroup(name + "/data", true)) {
         // default data location
         path += "/data";
