@@ -83,6 +83,23 @@ cdef extern from "cantera/cython/kinetics_utils.h":
     cdef size_t CxxSparseTriplets "sparseTriplets" (CxxSparseMatrix, int*, int*, double*, size_t) except +translate_exception
     cdef void CxxSparseCscData "sparseCscData" (CxxSparseMatrix, double*, int*, int*) except +translate_exception
 
+    # Kinetics matrix snapshots
+    CxxSparseMatrix kin_reactantStoichCoeffs(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_productStoichCoeffs(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_revProductStoichCoeffs(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_fwdRatesOfProgress_ddX(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_fwdRatesOfProgress_ddCi(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_revRatesOfProgress_ddX(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_revRatesOfProgress_ddCi(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_netRatesOfProgress_ddX(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_netRatesOfProgress_ddCi(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_creationRates_ddX(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_creationRates_ddCi(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_destructionRates_ddX(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_destructionRates_ddCi(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_netProductionRates_ddX(CxxKinetics*) except +translate_exception
+    CxxSparseMatrix kin_netProductionRates_ddCi(CxxKinetics*) except +translate_exception
+
     # Kinetics per-reaction properties
     cdef void kin_getFwdRatesOfProgress(CxxKinetics*, span[double]) except +translate_exception
     cdef void kin_getRevRatesOfProgress(CxxKinetics*, span[double]) except +translate_exception
@@ -136,6 +153,7 @@ cdef extern from "cantera/cython/kinetics_utils.h":
 
 
 
+ctypedef CxxSparseMatrix (*kineticsMatrixMethod)(CxxKinetics*) except +translate_exception
 ctypedef void (*kineticsMethod1d)(CxxKinetics*, span[double]) except +translate_exception
 ctypedef CxxSparseMatrix (*kineticsMethodSparse)(CxxKinetics*) except +translate_exception
 

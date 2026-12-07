@@ -38,7 +38,11 @@ class TestKinetics:
 
     @pytest.mark.skipif(getattr(sys, "_is_gil_enabled", lambda: True)(),
                         reason="requires GIL-disabled Python")
-    def test_concurrent_rate_arrays(self, phase):
+    @pytest.mark.parametrize("rates_property,production_property", [
+        ("forward_rate_constants", "net_production_rates"),
+        ("forward_rates_of_progress_ddCi", "net_production_rates_ddX"),
+    ])
+    def test_concurrent_rate_arrays(self, phase, rates_property, production_property):
         states = [(800, 2 * ct.one_atm), (1400, ct.one_atm)]
         reference = ct.Solution("h2o2.yaml", transport_model=None)
         reference.TPX = phase.TPX
@@ -46,8 +50,8 @@ class TestKinetics:
         expected_rates, expected_production = [], []
         for state in states:
             reference.TP = state
-            expected_rates.append(reference.forward_rate_constants)
-            expected_production.append(reference[species].net_production_rates)
+            expected_rates.append(getattr(reference, rates_property))
+            expected_production.append(getattr(reference[species], production_property))
 
         alias = phase[species]
         start = Barrier(3, timeout=10)
@@ -67,8 +71,8 @@ class TestKinetics:
 
         with ThreadPoolExecutor(3) as pool:
             writer = pool.submit(update)
-            rates = pool.submit(read, phase, "forward_rate_constants")
-            production = pool.submit(read, alias, "net_production_rates")
+            rates = pool.submit(read, phase, rates_property)
+            production = pool.submit(read, alias, production_property)
             writer.result()
         for future, expected in [(rates, expected_rates), (production, expected_production)]:
             for value in future.result():
@@ -191,6 +195,27 @@ class TestKinetics:
         assert (nu_p_sparse.toarray() == nu_p_dense).all()
 
         ct.use_sparse(False)
+
+    @pytest.mark.skipif(sys.platform == "emscripten", reason="requires worker threads")
+    @pytest.mark.skipif(isinstance(_scipy_sparse, ImportError), reason="requires scipy")
+    def test_sparse_derivative_snapshot(self, phase, monkeypatch):
+        expected = phase.net_production_rates_ddX
+        constructor = _scipy_sparse.csc_matrix
+
+        def change_state_then_convert(*args, **kwargs):
+            pool.submit(setattr, phase, "TP", (1400, ct.one_atm)).result(timeout=5)
+            return constructor(*args, **kwargs)
+
+        with ThreadPoolExecutor(1) as pool:
+            ct.use_sparse(True)
+            try:
+                monkeypatch.setattr(_scipy_sparse, "csc_matrix", change_state_then_convert)
+                matrix = phase.net_production_rates_ddX
+            finally:
+                ct.use_sparse(False)
+        assert phase.T == 1400
+        np.testing.assert_allclose(matrix.toarray(), expected, rtol=1e-12, atol=0)
+        assert not np.allclose(phase.net_production_rates_ddX, expected)
 
     def test_rates_of_progress(self, phase):
         assert len(phase.net_rates_of_progress) == phase.n_reactions

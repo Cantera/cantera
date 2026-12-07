@@ -2052,7 +2052,9 @@ class TestExtensible(ReactionTests):
 
     @pytest.mark.skipif(sys.platform == "emscripten", reason="requires worker threads")
     @pytest.mark.parametrize("callback", ["update", "eval"])
-    @pytest.mark.parametrize("entry", ["net_production_rates", "forward_rate_constants"])
+    @pytest.mark.parametrize("entry", [
+        "net_production_rates", "forward_rate_constants", "net_production_rates_ddX",
+    ])
     def test_reentrant_rate_callback(self, monkeypatch, callback, entry):
         other = self.soln
         other_rates = other.net_production_rates
@@ -2065,8 +2067,9 @@ class TestExtensible(ReactionTests):
             if not attempts:
                 attempts.append(callback)
                 np.testing.assert_allclose(other.net_production_rates, other_rates)
-                with pytest.raises(RuntimeError, match="guarded Python callback"):
-                    pool.submit(lambda: other.forward_rate_constants).result(timeout=5)
+                for name in ("forward_rate_constants", "net_production_rates_ddX"):
+                    with pytest.raises(RuntimeError, match="guarded Python callback"):
+                        pool.submit(getattr, other, name).result(timeout=5)
                 # Let the exception escape after the delegate has cached its state.
                 # The retry below must still evaluate the rate at this temperature.
                 _ = alias.forward_rate_constants
