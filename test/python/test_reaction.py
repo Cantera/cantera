@@ -1,5 +1,6 @@
 import gc
 import re
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from pathlib import Path
 import pytest
@@ -1870,6 +1871,39 @@ class TestCustom(ReactionTests):
         f = ct.Func1(self._rate)
         rate = ct.CustomRate(f)
         assert rate(self.soln.T) == approx(self.soln.forward_rate_constants[self._index])
+
+    @pytest.mark.skipif(sys.platform == "emscripten", reason="requires worker threads")
+    @pytest.mark.parametrize("fail", [False, True])
+    def test_guarded_rate_callback(self, fail):
+        other = self.soln
+        expected = other.enthalpy_mass
+
+        def inner(T):
+            assert other.enthalpy_mass == expected
+            raise ValueError("inner rate failure")
+
+        nested = ct.Func1(inner)
+
+        def rate(T):
+            with pytest.raises(ValueError, match="inner rate failure"):
+                nested(T)
+            # The outer callback still owns the guard after a nested callback exits.
+            with pytest.raises(RuntimeError, match="guarded Python callback"):
+                pool.submit(lambda: other.enthalpy_mass).result(timeout=5)
+            if fail:
+                raise ValueError("outer rate failure")
+            return T
+
+        gas = ct.Solution(thermo="ideal-gas", kinetics="bulk", species=self.species,
+                          reactions=[])
+        gas.add_reaction(ct.Reaction(equation="H + OH <=> H2O", rate=ct.CustomRate(rate)))
+        with ThreadPoolExecutor(1) as pool:
+            if fail:
+                with pytest.raises(ValueError, match="outer rate failure"):
+                    _ = gas.net_production_rates
+            else:
+                assert np.isfinite(gas.net_production_rates).all()
+            assert pool.submit(lambda: other.enthalpy_mass).result(timeout=5) == expected
 
     def test_custom_lambda(self):
         # check instantiation from keywords / rate provided as lambda function

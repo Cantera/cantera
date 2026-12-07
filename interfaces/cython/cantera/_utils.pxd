@@ -127,6 +127,8 @@ cdef extern from "cantera/cython/OperationGuard.h" namespace "Cantera":
     cdef cppclass PythonOperationGuard:
         cbool tryEnter(PythonOperationKind) except +
         void waitAndEnter(PythonOperationKind) except + nogil
+        cbool enterCallback() noexcept
+        void leaveCallback() noexcept
         void leave() noexcept
 
 # Export one instance through Cython's module C API to all extension modules.

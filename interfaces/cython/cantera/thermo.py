@@ -1637,11 +1637,18 @@ class ThermoPhase(_SolutionBase):
 
     @TP.setter
     def TP(self, values: _State2Setter) -> None:
+        # Indexing and numeric conversion can execute arbitrary Python code.
+        assert len(values) == 2, 'incorrect number of values'
+        temperature = values[0]
+        pressure = values[1]
+        T: cython.double = 0.0 if temperature is None else temperature
+        P: cython.double = 0.0 if pressure is None else pressure
         enter_operation(PythonOperationKind.Write)
         try:
-            assert len(values) == 2, 'incorrect number of values'
-            T = values[0] if values[0] is not None else self.T
-            P = values[1] if values[1] is not None else self.P
+            if temperature is None:
+                T = self.thermo.temperature()
+            if pressure is None:
+                P = self.thermo.pressure()
             self.thermo.setState_TP(T, P)
         finally:
             leave_operation()

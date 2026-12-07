@@ -19,7 +19,7 @@ from typing import Any as _Any, Literal as _Literal
 from typing_extensions import Never as _Never
 
 import cython
-from cython.cimports.cantera._utils import stringify, pystr
+from cython.cimports.cantera._utils import _operation_guard, stringify, pystr
 
 _Func1Like = str | _Callable[[float], float] | float
 
@@ -34,6 +34,7 @@ def func_callback(t: cython.double, obj: cython.p_void,
     evaluating the function, the Python exception info is saved in the
     two-element array ``err``.
     """
+    guarded: cython.bint = _operation_guard.enterCallback()
     try:
         return cython.cast(Func1, obj).callable(t)
     except BaseException as e:
@@ -44,6 +45,9 @@ def func_callback(t: cython.double, obj: cython.p_void,
         err[0] = cython.cast(cython.p_void, exc_type)
         err[1] = cython.cast(cython.p_void, exc_value)
         return 0.0
+    finally:
+        if guarded:
+            _operation_guard.leaveCallback()
 
 
 @cython.cclass

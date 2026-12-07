@@ -29,6 +29,24 @@ public:
         m_changed.wait(lock, [&] { return acquire(kind); });
     }
 
+    // Func1 also dispatches callbacks from unguarded operations. Only mark a
+    // callback if this thread actually holds the guard across the call.
+    bool enterCallback() {
+        std::lock_guard lock(m_mutex);
+        if (m_owner != std::this_thread::get_id()) {
+            return false;
+        }
+        if (++m_callbackDepth == 1) {
+            m_changed.notify_all();
+        }
+        return true;
+    }
+
+    void leaveCallback() {
+        std::lock_guard lock(m_mutex);
+        --m_callbackDepth;
+    }
+
     void leave() {
         std::lock_guard lock(m_mutex);
         if (--m_depth == 0) {
@@ -46,6 +64,9 @@ private:
         if (m_depth && m_owner != thread) {
             if (m_solver) {
                 throw std::runtime_error("Another thread is running a guarded reactor solver");
+            }
+            if (m_callbackDepth) {
+                throw std::runtime_error("Another thread is running a guarded Python callback");
             }
             return false;
         }
@@ -67,6 +88,7 @@ private:
     std::condition_variable m_changed;
     std::thread::id m_owner;
     unsigned m_depth = 0;
+    unsigned m_callbackDepth = 0;
     bool m_solver = false;
 };
 
