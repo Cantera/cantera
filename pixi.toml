@@ -41,6 +41,10 @@ gxx_linux-64 = ">=13"
 [feature.core.target.linux-aarch64.dependencies]
 gxx_linux-aarch64 = ">=13"
 
+# Select the free-threaded ABI alongside the core SCons build dependencies.
+[feature.free-threading.dependencies]
+python_abi = { version = "3.14.*", build = "*cp314t" }
+
 [feature.samples.dependencies]
 pandas = ">=3.0.0,<4"
 scipy = ">=1.17.0,<2"
@@ -124,6 +128,7 @@ scikit-build-core = ">=0.12.1, <0.13"
 [environments]
 default = { features = ["core", "devtools", "docs", "samples"], no-default-feature = true }
 core = { features = ["core"], no-default-feature = true }
+free-threading = { features = ["core", "free-threading"], no-default-feature = true }
 docs = { features = ["core", "docs", "samples"], no-default-feature = true }
 devtools = { features = ["core", "devtools"], no-default-feature = true }
 pyodide = { features = ["pyodide"], no-default-feature = true }
