@@ -17,6 +17,7 @@ from typing import Any as _Any, TypeAlias as _TypeAlias, TypedDict as _TypedDict
 import numpy as np
 
 import cython
+from cython.cimports.cantera._utils import PythonOperationKind, enter_operation, leave_operation
 import cython.cimports.numpy as cnp  # Required: triggers import_array() for PyArray_SIZE
 from cython.cimports.cantera.reaction import CustomRate, ExtensibleRate, Reaction
 from cython.cimports.cantera._utils import stringify, pystr, anymap_to_py, py_to_anymap
@@ -458,7 +459,11 @@ class Kinetics(_SolutionBase):
         Net production rates for each species. [kmol/m³/s] for bulk phases or
         [kmol/m²/s] for surface phases.
         """
-        return get_species_array(self, kin_getNetProductionRates)
+        enter_operation(PythonOperationKind.Read)
+        try:
+            return get_species_array(self, kin_getNetProductionRates)
+        finally:
+            leave_operation()
 
     @property
     def derivative_settings(self) -> _DerivativeSettings:

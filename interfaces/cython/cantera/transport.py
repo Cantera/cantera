@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 import numpy as np
 
 import cython
+from cython.cimports.cantera._utils import PythonOperationKind, enter_operation, leave_operation
 import cython.cimports.numpy as cnp
 from cython.cimports.cantera._utils import (stringify, pystr, anymap_to_py,
                                             py_to_anymap)
@@ -345,7 +346,11 @@ class Transport(_SolutionBase):
     @property
     def viscosity(self) -> float:
         """Viscosity [Pa-s]."""
-        return self.transport.viscosity()
+        enter_operation(PythonOperationKind.Read)
+        try:
+            return self.transport.viscosity()
+        finally:
+            leave_operation()
 
     @property
     def species_viscosities(self) -> _Array:
@@ -362,7 +367,11 @@ class Transport(_SolutionBase):
         """
         Thermal conductivity. [W/m/K]
         """
-        return self.transport.thermalConductivity()
+        enter_operation(PythonOperationKind.Read)
+        try:
+            return self.transport.thermalConductivity()
+        finally:
+            leave_operation()
 
     @property
     def mix_diff_coeffs(self) -> _Array:
