@@ -4,6 +4,9 @@ import numpy as np
 import pytest
 from pytest import approx
 import re
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import cantera as ct
 
@@ -32,6 +35,44 @@ class TestKinetics:
         assert phase.n_reactions == 29
         assert phase.n_total_species == 10
         assert phase.n_phases == 1
+
+    @pytest.mark.skipif(getattr(sys, "_is_gil_enabled", lambda: True)(),
+                        reason="requires GIL-disabled Python")
+    def test_concurrent_rate_arrays(self, phase):
+        states = [(800, 2 * ct.one_atm), (1400, ct.one_atm)]
+        reference = ct.Solution("h2o2.yaml", transport_model=None)
+        reference.TPX = phase.TPX
+        species = ["H2", "OH", "H2O"]
+        expected_rates, expected_production = [], []
+        for state in states:
+            reference.TP = state
+            expected_rates.append(reference.forward_rate_constants)
+            expected_production.append(reference[species].net_production_rates)
+
+        alias = phase[species]
+        start = Barrier(3, timeout=10)
+        repeats = 200
+
+        def update():
+            for i in range(repeats):
+                start.wait()
+                phase.TP = states[i % 2]
+
+        def read(obj, name):
+            values = []
+            for _ in range(repeats):
+                start.wait()
+                values.append(getattr(obj, name))
+            return values
+
+        with ThreadPoolExecutor(3) as pool:
+            writer = pool.submit(update)
+            rates = pool.submit(read, phase, "forward_rate_constants")
+            production = pool.submit(read, alias, "net_production_rates")
+            writer.result()
+        for future, expected in [(rates, expected_rates), (production, expected_production)]:
+            for value in future.result():
+                assert any(np.allclose(value, ref, rtol=1e-12, atol=0) for ref in expected)
 
     def test_is_reversible(self, phase):
         for i in range(phase.n_reactions):

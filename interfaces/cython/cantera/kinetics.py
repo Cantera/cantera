@@ -55,31 +55,39 @@ _DerivativeSettings = _TypedDict(
 # cause "layout conflicts" when creating derived classes with multiple bases,
 # such as class Solution. [Cython 0.16]
 @cython.cfunc
+def get_kinetics_array(
+    kin: Kinetics, method: kineticsMethod1d, per_species: cython.bint,
+) -> np.ndarray:
+    size: cnp.npy_intp
+    data: cnp.ndarray
+    enter_operation(PythonOperationKind.Read)
+    try:
+        if per_species:
+            size = kin.kinetics.nTotalSpecies()
+        else:
+            size = kin.kinetics.nReactions()
+        data = cnp.PyArray_SimpleNew(1, cython.address(size), cnp.NPY_DOUBLE)
+        if size:
+            ptr: cython.p_double = cython.cast(cython.p_double, cnp.PyArray_DATA(data))
+            method(kin.kinetics, span[cython.double](ptr, cython.cast(cython.size_t, size)))
+    finally:
+        leave_operation()
+    return data
+
+
+@cython.cfunc
 def get_species_array(kin: Kinetics, method: kineticsMethod1d) -> np.ndarray:
-    data = np.empty(kin.n_total_species)
-    if kin.n_total_species == 0:
-        return data
-    cdata: cython.double[::1] = data
-    view: span[cython.double] = span[cython.double](
-        cython.address(cdata[0]), cython.cast(cython.size_t, data.size))
-    method(kin.kinetics, view)
+    data = get_kinetics_array(kin, method, True)
     # @todo: Fix _selected_species to work with interface kinetics
-    if kin._selected_species.size:
-        return data[kin._selected_species]
-    else:
-        return data
+    selected = kin._selected_species
+    if data.size and selected.size:
+        return data[selected]
+    return data
 
 
 @cython.cfunc
 def get_reaction_array(kin: Kinetics, method: kineticsMethod1d) -> np.ndarray:
-    data = np.empty(kin.n_reactions)
-    if kin.n_reactions == 0:
-        return data
-    cdata: cython.double[::1] = data
-    view: span[cython.double] = span[cython.double](
-        cython.address(cdata[0]), cython.cast(cython.size_t, data.size))
-    method(kin.kinetics, view)
-    return data
+    return get_kinetics_array(kin, method, False)
 
 
 @cython.cfunc
@@ -459,11 +467,7 @@ class Kinetics(_SolutionBase):
         Net production rates for each species. [kmol/m³/s] for bulk phases or
         [kmol/m²/s] for surface phases.
         """
-        enter_operation(PythonOperationKind.Read)
-        try:
-            return get_species_array(self, kin_getNetProductionRates)
-        finally:
-            leave_operation()
+        return get_species_array(self, kin_getNetProductionRates)
 
     @property
     def derivative_settings(self) -> _DerivativeSettings:

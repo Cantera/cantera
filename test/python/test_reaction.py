@@ -1910,6 +1910,25 @@ class TestCustom(ReactionTests):
         rxn = self.from_rate(lambda T: 38.7 * T**2.7 * np.exp(-3150.15428/T))
         self.check_rxn(rxn)
 
+    def test_surface_bulk_callback_cycle(self):
+        surface = ct.Interface("ptcombust.yaml", "Pt_surf")
+        gas = ct.Solution(thermo="ideal-gas", kinetics="bulk", species=self.species,
+                          reactions=[])
+        gas.TP = 850, ct.one_atm
+        cycle = True
+
+        def bulk_rate(T):
+            return surface.forward_rate_constants[0] if cycle else T
+
+        gas.add_reaction(ct.Reaction(equation="H + OH => H2O", rate=ct.CustomRate(bulk_rate)))
+        surface_rate = ct.CustomRate(lambda T: gas.forward_rate_constants[0])
+        surface.add_reaction(ct.Reaction(equation="H(S) => H + PT(S)", rate=surface_rate))
+
+        with pytest.raises(ct.CanteraError, match="recursively evaluate rates"):
+            _ = surface.net_production_rates
+        cycle = False
+        assert surface.forward_rate_constants[-1] == approx(gas.T)
+
     def test_persistent(self):
         # ensure that temporary Python objects are buffered
         gas = ct.Solution(thermo=self.soln.thermo_model,
@@ -2030,6 +2049,45 @@ class TestExtensible(ReactionTests):
         R.eval_error = True
         with pytest.raises(ValueError):
             self.eval_rate(R)
+
+    @pytest.mark.skipif(sys.platform == "emscripten", reason="requires worker threads")
+    @pytest.mark.parametrize("callback", ["update", "eval"])
+    @pytest.mark.parametrize("entry", ["net_production_rates", "forward_rate_constants"])
+    def test_reentrant_rate_callback(self, monkeypatch, callback, entry):
+        other = self.soln
+        other_rates = other.net_production_rates
+        attempts = []
+        cls = UserRate1Data if callback == "update" else UserRate1
+        original = getattr(cls, callback)
+
+        def probe(self, arg):
+            result = original(self, arg)
+            if not attempts:
+                attempts.append(callback)
+                np.testing.assert_allclose(other.net_production_rates, other_rates)
+                with pytest.raises(RuntimeError, match="guarded Python callback"):
+                    pool.submit(lambda: other.forward_rate_constants).result(timeout=5)
+                # Let the exception escape after the delegate has cached its state.
+                # The retry below must still evaluate the rate at this temperature.
+                _ = alias.forward_rate_constants
+            return result
+
+        monkeypatch.setattr(cls, callback, probe)
+        gas = ct.Solution(yaml=self._phase_def)
+        rate = UserRate1(input_data={"A": 1.0})
+        gas.add_reaction(ct.Reaction(equation="H + OH => H2O", rate=rate))
+        gas.TPX = 1000, ct.one_atm, "H:1, OH:1"
+        alias = gas[:]
+        product = gas.species_index("H2O")
+        expected = gas.T**2.7 * np.exp(-3150.15428 / gas.T)
+        expected *= gas.concentrations[gas.species_index("H")]
+        expected *= gas.concentrations[gas.species_index("OH")]
+        with ThreadPoolExecutor(1) as pool:
+            with pytest.raises(ct.CanteraError, match="recursively evaluate rates"):
+                getattr(gas, entry)
+            retry = pool.submit(lambda: gas.net_production_rates).result(timeout=5)
+        assert attempts == [callback]
+        assert retry[product] == approx(expected)
 
 
 @pytest.fixture(scope='function')
