@@ -267,6 +267,7 @@ classdef ctTestReactor < ctTestCase
             self.verifyEqual(self.r1.T, gas.T, 'RelTol', self.rtol);
             self.verifyEqual(self.r1.D, gas.D, 'RelTol', self.rtol);
             self.verifyEqual(self.r1.P, gas.P, 'RelTol', self.rtol);
+            self.verifyEqual(self.r1.U, gas.U, 'RelTol', self.rtol);
             self.verifyEqual(self.r1.phase.X, gas.X, 'RelTol', self.rtol);
         end
 

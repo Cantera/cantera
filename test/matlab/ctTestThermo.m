@@ -350,6 +350,20 @@ classdef ctTestThermo < ctTestCase
 
         end
 
+        function testChemicalPotentials(self)
+            self.phase.TPX = {350.0, ct.OneAtm, 'H2:0.1, H2O2:0.1, AR:0.8'};
+            self.phase.basis = 'molar';
+
+            mu = self.phase.chemicalPotentials;
+            self.verifyEqual(sum(mu .* self.phase.X), self.phase.G, ...
+                             'RelTol', self.rtol);
+
+            % All species are neutral, so the electric potential has no effect
+            self.phase.electricPotential = 2.0;
+            self.verifyEqual(self.phase.electrochemicalPotentials, mu, ...
+                             'RelTol', self.rtol);
+        end
+
         function testConcentrations(self)
             self.phase.TPX = {800.0, 2 * ct.OneAtm, 'H2:0.4, O2:0.3, AR:0.3'};
 
