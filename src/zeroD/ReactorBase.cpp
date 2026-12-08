@@ -125,8 +125,9 @@ Eigen::SparseMatrix<double> ReactorBase::jacobian()
 {
     vector<Eigen::Triplet<double>> trips;
     getJacobianElements(trips);
+    int offset = checkedIntegerCast<int>(m_offset, "ReactorBase::jacobian");
     for (auto& trip : trips) {
-        trip = Eigen::Triplet<double>(trip.row() - m_offset, trip.col() - m_offset, trip.value());
+        trip = Eigen::Triplet<double>(trip.row() - offset, trip.col() - offset, trip.value());
     }
     Eigen::SparseMatrix<double> J(m_nv, m_nv);
     J.setFromTriplets(trips.begin(), trips.end());

@@ -701,6 +701,8 @@ def regression_test(target: "LFSNode", source: "LFSNode", env: "SCEnvironment"):
 
     env['test_command_options'] - non-file command line options
     to be passed to to the test program
+
+    env['test_expected_exit_code'] - expected process exit status
     """
     # unpack:
     program = source[0]
@@ -738,8 +740,11 @@ def regression_test(target: "LFSNode", source: "LFSNode", env: "SCEnvironment"):
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         cwd=dir, env=env["ENV"], universal_newlines=True,
     )
-    if ret.returncode:
-        logger.error("FAILED (program exit code:{})", ret.returncode)
+    expected_exit_code = env["test_expected_exit_code"]
+    unexpected_exit = ret.returncode != expected_exit_code
+    if unexpected_exit:
+        logger.error("FAILED (program exit code: {}, expected: {})",
+                     ret.returncode, expected_exit_code)
         if ret.stdout:
             logger.error("program stdout:\n{}", ret.stdout, print_level=False)
         if ret.stderr:
@@ -776,7 +781,7 @@ def regression_test(target: "LFSNode", source: "LFSNode", env: "SCEnvironment"):
     del test_results.tests[env["active_test_name"]]
 
     passed_file = Path(target[0].abspath)
-    if diff or ret.returncode:
+    if diff or unexpected_exit:
         if passed_file.exists():
             passed_file.unlink()
 

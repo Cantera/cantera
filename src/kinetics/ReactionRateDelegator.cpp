@@ -13,9 +13,8 @@ namespace Cantera
 ReactionDataDelegator::ReactionDataDelegator()
 {
     install("update", m_update,
-        [](void*) {
+        [](void*) -> double {
             throw NotImplementedError("ReactionDataDelegator::update");
-            return 0.0; // necessary to set lambda's function signature
         }
     );
 }
@@ -43,9 +42,8 @@ bool ReactionDataDelegator::update(const ThermoPhase& phase, const Kinetics& kin
 ReactionRateDelegator::ReactionRateDelegator()
 {
     install("evalFromStruct", m_evalFromStruct,
-        [](void*) {
+        [](void*) -> double {
             throw NotImplementedError("ReactionRateDelegator::evalFromStruct");
-            return 0.0; // necessary to set lambda's function signature
         }
     );
     install("setParameters", m_setParameters,
@@ -54,7 +52,7 @@ ReactionRateDelegator::ReactionRateDelegator()
     install("getParameters", m_getParameters,
         [this](AnyMap& node) { ReactionRate::getParameters(node); });
     install("validate", m_validate,
-        [](const string& equation, void* soln) {
+        [](const string&, void*) {
             throw NotImplementedError("ReactionRateDelegator::validate"); });
 }
 

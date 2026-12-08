@@ -139,7 +139,7 @@ void testProblem()
     }
 }
 
-int main(int argc, char** argv)
+int main()
 {
     try {
         testProblem();

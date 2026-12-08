@@ -31,8 +31,6 @@
 #define CV_SV 2
 #define IDA_SV 2
 
-typedef long int sd_size_t;
-
 namespace Cantera
 {
 

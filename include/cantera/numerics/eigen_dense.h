@@ -7,7 +7,7 @@
 #include "cantera/base/ct_defs.h"
 
 #if CT_USE_SYSTEM_EIGEN
-    #if CT_USE_SYSTEM_EIGEN_PREFIXED
+    #if defined(CT_USE_SYSTEM_EIGEN_PREFIXED) && CT_USE_SYSTEM_EIGEN_PREFIXED
     #include <eigen3/Eigen/Dense>
     #else
     #include <Eigen/Dense>

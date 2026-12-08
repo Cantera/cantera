@@ -368,6 +368,13 @@ TEST(AnyMap, error_loc) {
     }
 }
 
+TEST(AnyMap, two_error_locations) {
+    AnyMap m = AnyMap::fromYamlString("x: 1\nlong_key: 2\n");
+    InputFileError err("test", m.at("x"), m.at("long_key"), "two locations");
+    EXPECT_THAT(err.what(), testing::HasSubstr("x: 1\n             ^\n"));
+    EXPECT_THAT(err.what(), testing::HasSubstr("long_key: 2\n                    ^\n"));
+}
+
 TEST(AnyMap, loadYaml)
 {
     AnyMap m = AnyMap::fromYamlString(
@@ -445,6 +452,10 @@ TEST(AnyMap, YamlFlowStyle)
     for (const auto& [key, value] : original) {
         EXPECT_TRUE(generated.hasKey(key));
     }
+
+    original.setFlowStyle(false);
+    original["z"].setFlowStyle(false);
+    EXPECT_THAT(original.toYamlString(), testing::HasSubstr("z:\n  zero: 1"));
 }
 
 TEST(AnyMap, nestedVectorsToYaml)

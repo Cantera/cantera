@@ -214,18 +214,23 @@ void MoleReactorSurface::initialize(double t0)
     m_cov_tmp.resize(m_nsp);
     m_f_energy.resize(m_kinetics->nTotalSpecies(), 0.0);
     m_f_species.resize(m_kinetics->nTotalSpecies(), 0.0);
-    m_kin2net.resize(m_kinetics->nTotalSpecies(), -1);
-    m_kin2reactor.resize(m_kinetics->nTotalSpecies(), nullptr);
+    m_kin2net.assign(m_kinetics->nTotalSpecies(), -1);
+    m_kin2reactor.assign(m_kinetics->nTotalSpecies(), nullptr);
 
     for (size_t k = 0; k < m_nsp; k++) {
-        m_kin2net[k] = static_cast<int>(m_offset + k);
+        m_kin2net[k] = checkedIntegerCast<int>(m_offset + k, "MoleReactorSurface::initialize");
     }
     for (auto R : m_reactors) {
+        // Reservoir species have no entries in the network state vector.
+        if (R->neq() == 0) {
+            continue;
+        }
         size_t nsp = R->phase()->thermo()->nSpecies();
         size_t k0 = m_kinetics->speciesOffset(*R->phase()->thermo());
-        int offset = static_cast<int>(R->offset() + R->speciesOffset());
+        size_t offset = R->offset() + R->speciesOffset();
         for (size_t k = 0; k < nsp; k++) {
-            m_kin2net[k + k0] = offset + k;
+            m_kin2net[k + k0] = checkedIntegerCast<int>(offset + k,
+                "MoleReactorSurface::initialize");
             m_kin2reactor[k + k0] = R.get();
         }
     }
@@ -301,6 +306,9 @@ void MoleReactorSurface::getJacobianElements(vector<Eigen::Triplet<double>>& tri
 {
     auto sdot_ddC = m_kinetics->netProductionRates_ddCi();
     for (auto R : m_reactors) {
+        if (R->neq() == 0) {
+            continue;
+        }
         double f_species;
         size_t nsp_R = R->phase()->thermo()->nSpecies();
         size_t k0 = m_kinetics->speciesOffset(*R->phase()->thermo());

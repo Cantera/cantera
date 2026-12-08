@@ -23,6 +23,7 @@
 #include "cantera_clib/ctreactornet.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 
 // sphinx_gallery_start_ignore
 // The following header files are not used by this example, but are nevertheless added
@@ -37,19 +38,20 @@
 
 // sphinx_gallery_end_ignore
 
-void exit_with_error()
+static void print_error(void)
 {
-    int32_t buflen = 0;
-    char* output_buf = 0;
-    buflen = ct_getCanteraError(buflen, output_buf) + 1;
-    output_buf = malloc(sizeof(char) * buflen);
-    ct_getCanteraError(buflen, output_buf);
-    printf("%s", output_buf);
-    free(output_buf);
-    exit(1);
+    int32_t length = ct_getCanteraError(0, NULL);
+    if (length >= 0 && length < INT32_MAX) {
+        char* message = malloc((size_t)length + 1);
+        if (message) {
+            ct_getCanteraError(length + 1, message);
+            fputs(message, stderr);
+            free(message);
+        }
+    }
 }
 
-int main(int argc, char** argv)
+int main(void)
 {
     ct_makeDeprecationWarningsFatal(); // throw errors for deprecated functions
 
@@ -58,7 +60,8 @@ int main(int argc, char** argv)
     // is the only one likely to occur in part of this example, due to the input file
     // not being found.
     if (sol < 0) {
-        exit_with_error();
+        print_error();
+        return EXIT_FAILURE;
     }
     int32_t thermo = sol_thermo(sol);
 
@@ -108,7 +111,7 @@ int main(int argc, char** argv)
     double t = 0.0;
     int32_t ret = 0;
     while (t < 0.1 && ret == 0) {
-        double T = reactor_temperature(reactor);
+        T = reactor_temperature(reactor);
         t = reactornet_time(net);
         printf("%.2e   %.3f\n", t, T);
         ret = reactornet_advance(net, t + 5e-3);

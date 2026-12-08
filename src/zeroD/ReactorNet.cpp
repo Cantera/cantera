@@ -940,7 +940,7 @@ SteadyReactorSolver::SteadyReactorSolver(ReactorNet* net, span<const double> x0)
     m_mask.assign(m_size, 1);
     size_t start = 0;
     for (size_t i = 0; i < net->nReactors(); i++) {
-        auto& R = net->reactor(i);
+        auto& R = net->reactor(checkedIntegerCast<int>(i, "ReactorNet::reactor"));
         R.updateState(x0.subspan(start, R.neq()));
         auto algebraic = R.initializeSteady();
         for (auto& m : algebraic) {

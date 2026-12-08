@@ -430,11 +430,10 @@ void VCS_SOLVE::solve_tp_inner(size_t& iti, size_t& it1,
     //
     // Don't do this step if there is a phase pop
     size_t iphaseDelete = npos;
-    size_t kspec;
+    size_t kspec = npos;
     if (iphasePop == npos) {
         // Figure out the new reaction step sizes for the major species (do
         // minor species in the future too)
-        kspec = npos;
         iphaseDelete = vcs_RxnStepSizes(forceComponentCalc, kspec);
     } else if (m_debug_print_lvl >= 2) {
         plogf("   --- vcs_RxnStepSizes not called because alternative"

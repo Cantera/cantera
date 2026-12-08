@@ -14,7 +14,8 @@ namespace {
 
 N_Vector newNVector(size_t N, Cantera::SundialsContext& context)
 {
-    return N_VNew_Serial(static_cast<sd_size_t>(N), context.get());
+    auto size = Cantera::checkedIntegerCast<sunindextype>(N, "newNVector");
+    return N_VNew_Serial(size, context.get());
 }
 
 } // end anonymous namespace
@@ -109,7 +110,7 @@ void IdasIntegrator::setTolerances(double reltol, span<const double> abstol)
         if (m_abstol) {
             N_VDestroy_Serial(m_abstol);
         }
-        m_abstol = newNVector(static_cast<sd_size_t>(n), m_sundials_ctx);
+        m_abstol = newNVector(n, m_sundials_ctx);
     }
     for (size_t i=0; i<n; i++) {
         NV_Ith_S(m_abstol, i) = abstol[i];
@@ -269,7 +270,7 @@ void IdasIntegrator::initialize(double t0, FuncEval& func)
     if (m_y) {
         N_VDestroy_Serial(m_y); // free solution vector if already allocated
     }
-    m_y = newNVector(static_cast<sd_size_t>(m_neq), m_sundials_ctx);
+    m_y = newNVector(m_neq, m_sundials_ctx);
     N_VConst(0.0, m_y);
 
     if (m_ydot) {
@@ -287,7 +288,7 @@ void IdasIntegrator::initialize(double t0, FuncEval& func)
     if (m_constraints) {
         N_VDestroy_Serial(m_constraints);
     }
-    m_constraints = newNVector(static_cast<sd_size_t>(m_neq), m_sundials_ctx);
+    m_constraints = newNVector(m_neq, m_sundials_ctx);
     // set the constraints
     func.getConstraints(asSpan(m_constraints));
 
@@ -341,10 +342,6 @@ void IdasIntegrator::initialize(double t0, FuncEval& func)
     if (func.nparams() > 0) {
         throw CanteraError("IdasIntegrator::initialize", "Sensitivity analysis "
                            "for DAE systems is not fully implemented");
-        sensInit(t0, func);
-        flag = IDASetSensParams(m_ida_mem, func.m_sens_params.data(),
-                                func.m_paramScales.data(), NULL);
-        checkError(flag, "initialize", "IDASetSensParams");
     }
     applyOptions();
 }
@@ -366,7 +363,7 @@ void IdasIntegrator::reinitialize(double t0, FuncEval& func)
 void IdasIntegrator::applyOptions()
 {
     if (m_type == "DENSE") {
-        sd_size_t N = static_cast<sd_size_t>(m_neq);
+        auto N = checkedIntegerCast<sunindextype>(m_neq, "IdasIntegrator::applyOptions");
         SUNLinSolFree((SUNLinearSolver) m_linsol);
         SUNMatDestroy((SUNMatrix) m_linsol_matrix);
         m_linsol_matrix = SUNDenseMatrix(N, N, m_sundials_ctx.get());
@@ -419,21 +416,22 @@ void IdasIntegrator::applyOptions()
 void IdasIntegrator::sensInit(double t0, FuncEval& func)
 {
     m_np = func.nparams();
+    int count = checkedIntegerCast<int>(m_np, "IdasIntegrator::sensInit");
     m_sens_ok = false;
 
-    N_Vector y = newNVector(static_cast<sd_size_t>(func.neq()), m_sundials_ctx);
-    m_yS = N_VCloneVectorArray(static_cast<int>(m_np), y);
+    N_Vector y = newNVector(func.neq(), m_sundials_ctx);
+    m_yS = N_VCloneVectorArray(count, y);
     for (size_t n = 0; n < m_np; n++) {
         N_VConst(0.0, m_yS[n]);
     }
     N_VDestroy_Serial(y);
-    N_Vector ydot = newNVector(static_cast<sd_size_t>(func.neq()), m_sundials_ctx);
-    m_ySdot = N_VCloneVectorArray(static_cast<int>(m_np), ydot);
+    N_Vector ydot = newNVector(func.neq(), m_sundials_ctx);
+    m_ySdot = N_VCloneVectorArray(count, ydot);
     for (size_t n = 0; n < m_np; n++) {
         N_VConst(0.0, m_ySdot[n]);
     }
 
-    int flag = IDASensInit(m_ida_mem, static_cast<sd_size_t>(m_np),
+    int flag = IDASensInit(m_ida_mem, count,
                            IDA_STAGGERED, IDASensResFn(0), m_yS, m_ySdot);
     checkError(flag, "sensInit", "IDASensInit");
 
@@ -528,8 +526,8 @@ double IdasIntegrator::sensitivity(size_t k, size_t p)
 
 string IdasIntegrator::getErrorInfo(int N)
 {
-    N_Vector errs = newNVector(static_cast<sd_size_t>(m_neq), m_sundials_ctx);
-    N_Vector errw = newNVector(static_cast<sd_size_t>(m_neq), m_sundials_ctx);
+    N_Vector errs = newNVector(m_neq, m_sundials_ctx);
+    N_Vector errw = newNVector(m_neq, m_sundials_ctx);
     IDAGetErrWeights(m_ida_mem, errw);
     IDAGetEstLocalErrors(m_ida_mem, errs);
 

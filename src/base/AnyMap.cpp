@@ -1258,7 +1258,7 @@ void AnyValue::applyUnits(shared_ptr<UnitSystem>& units)
 
 void AnyValue::setFlowStyle(bool flow)
 {
-    as<AnyMap>().setFlowStyle();
+    as<AnyMap>().setFlowStyle(flow);
 }
 
 // Explicit template specializations to allow certain conversions
@@ -1467,11 +1467,7 @@ const AnyValue& AnyMap::at(const string& key) const
 
 bool AnyMap::empty() const
 {
-    // Iterate to check for non-hidden, non-excluded elements
-    for ([[maybe_unused]] const auto& item : *this) {
-        return false;
-    }
-    return true;
+    return !(begin() != end());
 }
 
 bool AnyMap::hasKey(const string& key) const
@@ -1937,7 +1933,7 @@ void formatInputFile(fmt::memory_buffer& b, const shared_ptr<AnyMap>& metadata,
     while (std::getline(contents, line)) {
         if (i == lineno || i == lineno2) {
             fmt_append(b, "> {: 5d} > {}\n", i+1, line);
-            fmt_append(b, "{:>{}}\n", "^", column + 11);
+            fmt_append(b, "{:>{}}\n", "^", (i == lineno ? column : column2) + 11);
             lastShown = i;
         } else if ((lineno + 4 > i && lineno < i + 6) ||
                    (lineno2 + 4 > i && lineno2 < i + 6)) {

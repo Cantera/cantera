@@ -552,8 +552,8 @@ double MixtureFugacityTP::calculatePsat(double TKelvin, double& molarVolGas,
         // First part of the calculation involves finding a pressure at which
         // the gas and the liquid state coexists.
         double presLiquid = 0.;
-        double presGas;
         double presBase = pres;
+        double presGas = presBase;
         bool foundLiquid = false;
         bool foundGas = false;
 
@@ -582,7 +582,6 @@ double MixtureFugacityTP::calculatePsat(double TKelvin, double& molarVolGas,
             foundGas = false;
         } else {
             foundGas = true;
-            presGas = pres;
             RhoGasGood = densGas;
         }
         if (!foundGas) {
@@ -950,13 +949,14 @@ int MixtureFugacityTP::solveCubic(double T, double pres, double a, double b,
     }
 
     // Find an accurate root, since there might be a heavy amount of roundoff error due to bad conditioning in this solver.
-    double res, dresdV = 0.0;
     for (int i = 0; i < nSolnValues; i++) {
         if (!physicalRoot(Vroot[i])) {
             // Non-physical roots (for example, negative molar volume) are not
             // used for state selection and should not trigger convergence errors.
             continue;
         }
+        double res = 0.0;
+        double dresdV = 0.0;
         for (int n = 0; n < 20; n++) {
             res = an * Vroot[i] * Vroot[i] * Vroot[i] + bn * Vroot[i] * Vroot[i] + cn * Vroot[i] + dn;
             if (fabs(res) < 1.0E-14) { // accurate root is obtained

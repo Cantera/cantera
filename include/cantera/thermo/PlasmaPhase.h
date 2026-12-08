@@ -140,7 +140,7 @@ public:
      */
     explicit PlasmaPhase(const string& inputFile="", const string& id="");
 
-    ~PlasmaPhase();
+    ~PlasmaPhase() override;
 
     string type() const override {
         return "plasma";

@@ -21,7 +21,6 @@ Integrator* newIntegrator(const string& itype)
         throw CanteraError("newIntegrator",
                            "unknown integrator: "+itype);
     }
-    return 0;
 }
 
 }

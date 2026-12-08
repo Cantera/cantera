@@ -536,6 +536,10 @@ void InterfaceKinetics::buildNetwork()
 void InterfaceKinetics::advanceCoverages(double tstep, double rtol, double atol,
         double maxStepSize, size_t maxSteps, size_t maxErrTestFails)
 {
+    int stepLimit = checkedIntegerCast<int>(maxSteps, "InterfaceKinetics::advanceCoverages");
+    int errorTestLimit = checkedIntegerCast<int>(maxErrTestFails,
+        "InterfaceKinetics::advanceCoverages");
+
     // Stash the state of adjacent phases, and set their T and P to match the surface
     vector<vector<double>> savedStates(nPhases());
     for (size_t i = 1; i < nPhases(); i++) {
@@ -551,8 +555,8 @@ void InterfaceKinetics::advanceCoverages(double tstep, double rtol, double atol,
     m_integrator->setRelativeTolerance(rtol);
     m_integrator->setAbsoluteTolerance(atol);
     m_integrator->setMaxTimeStep(maxStepSize);
-    m_integrator->setMaxSteps(maxSteps);
-    m_integrator->setMaxErrTestFails(maxErrTestFails);
+    m_integrator->setMaxSteps(stepLimit);
+    m_integrator->setMaxErrTestFails(errorTestLimit);
     m_integrator->setInitialTime(0.0);
     m_integrator->advance(tstep);
 

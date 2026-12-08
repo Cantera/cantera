@@ -15,7 +15,8 @@ namespace {
 
 N_Vector newNVector(size_t N, Cantera::SundialsContext& context)
 {
-    return N_VNew_Serial(static_cast<sd_size_t>(N), context.get());
+    auto size = Cantera::checkedIntegerCast<sunindextype>(N, "newNVector");
+    return N_VNew_Serial(size, context.get());
 }
 
 } // end anonymous namespace
@@ -382,7 +383,7 @@ void CVodesIntegrator::reinitialize(double t0, FuncEval& func)
 void CVodesIntegrator::applyOptions()
 {
     if (m_type == "DENSE") {
-        sd_size_t N = static_cast<sd_size_t>(m_neq);
+        auto N = checkedIntegerCast<sunindextype>(m_neq, "CVodesIntegrator::applyOptions");
         SUNLinSolFree((SUNLinearSolver) m_linsol);
         SUNMatDestroy((SUNMatrix) m_linsol_matrix);
         m_linsol_matrix = SUNDenseMatrix(N, N, m_sundials_ctx.get());
@@ -433,9 +434,9 @@ void CVodesIntegrator::applyOptions()
                 cvodes_prec_solve);
         }
     } else if (m_type == "BAND") {
-        sd_size_t N = static_cast<sd_size_t>(m_neq);
-        sd_size_t nu = m_mupper;
-        sd_size_t nl = m_mlower;
+        auto N = checkedIntegerCast<sunindextype>(m_neq, "CVodesIntegrator::applyOptions");
+        sunindextype nu = m_mupper;
+        sunindextype nl = m_mlower;
         SUNLinSolFree((SUNLinearSolver) m_linsol);
         SUNMatDestroy((SUNMatrix) m_linsol_matrix);
         m_linsol_matrix = SUNBandMatrix(N, nu, nl, m_sundials_ctx.get());
@@ -565,8 +566,9 @@ int CVodesIntegrator::lastOrder() const
 int CVodesIntegrator::nEvals() const
 {
     long int ne;
-    CVodeGetNumRhsEvals(m_cvode_mem, &ne);
-    return ne;
+    int flag = CVodeGetNumRhsEvals(m_cvode_mem, &ne);
+    checkError(flag, "nEvals", "CVodeGetNumRhsEvals");
+    return checkedIntegerCast<int>(ne, "CVodesIntegrator::nEvals");
 }
 
 AnyMap CVodesIntegrator::solverStats() const

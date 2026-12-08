@@ -41,7 +41,7 @@ public:
      * Create an @c 0 by @c 0 matrix, and initialize all elements to @c 0.
      */
     BandMatrix();
-    ~BandMatrix();
+    ~BandMatrix() override;
 
     //! Creates a banded matrix and sets all elements to zero
     /*!

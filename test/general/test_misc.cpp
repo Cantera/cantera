@@ -58,6 +58,13 @@ TEST(FatalError, stacktrace) {
     EXPECT_DEATH(std::abort(), "Stack trace");
 }
 
+TEST(CanteraError, checkedIntegerCast) {
+    EXPECT_EQ(checkedIntegerCast<int>(42u, "test"), 42);
+    EXPECT_THROW(checkedIntegerCast<unsigned>(-1, "test"), CanteraError);
+    EXPECT_THROW(checkedIntegerCast<int>(std::numeric_limits<unsigned>::max(), "test"),
+                 CanteraError);
+}
+
 TEST(CanteraError, stacktrace) {
     // MinGW requires an external dependency (libbacktrace) to give meaningful
     // stacktraces.

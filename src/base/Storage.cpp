@@ -280,7 +280,7 @@ void writeH5Attributes(h5::Group sub, const AnyMap& meta)
                 "Unable to overwrite existing Attribute '{}'", name);
         }
         if (item.is<long int>()) {
-            int value = item.asInt();
+            long int value = item.asInt();
             h5::Attribute attr = sub.createAttribute<long int>(
                 name, h5::DataSpace::From(value));
             attr.write(value);

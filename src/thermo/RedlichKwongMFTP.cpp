@@ -843,16 +843,13 @@ void RedlichKwongMFTP::calcCriticalConditions(double& pc, double& tc, double& vc
     }
     double tmp = a * omega_b / (m_bMix * omega_a * GasConstant);
     double pp = 2./3.;
-    double sqrttc, f, dfdt, deltatc;
-
-    if (m_formTempParam == 0) {
-        tc = pow(tmp, pp);
-    } else {
-        tc = pow(tmp, pp);
+    tc = pow(tmp, pp);
+    if (m_formTempParam != 0) {
+        double deltatc = 0.0;
         for (int j = 0; j < 10; j++) {
-            sqrttc = sqrt(tc);
-            f = omega_a * m_bMix * GasConstant * tc * sqrttc / omega_b - aT * tc - a0;
-            dfdt = 1.5 * omega_a * m_bMix * GasConstant * sqrttc / omega_b - aT;
+            double sqrttc = sqrt(tc);
+            double f = omega_a * m_bMix * GasConstant * tc * sqrttc / omega_b - aT * tc - a0;
+            double dfdt = 1.5 * omega_a * m_bMix * GasConstant * sqrttc / omega_b - aT;
             deltatc = - f / dfdt;
             tc += deltatc;
         }

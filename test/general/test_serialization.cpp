@@ -501,7 +501,7 @@ TEST(Storage, readAttributes)
     attr["description"] = "reading attributes";
     attr["spam"] = "eggs"; // string
     attr["foo"]["bar"] = 1.; // float
-    attr["hello-world"] = 5; // integer
+    attr["hello-world"] = std::numeric_limits<long>::max();
     attr["animals"] = vector<string>({"dog", "cat"});
     attr["floats"] = vector<double>({1.1, 2.2, 3.3});
     attr["integers"] = vector<long int>({1, 2, 3});
@@ -514,6 +514,7 @@ TEST(Storage, readAttributes)
     file = unique_ptr<Storage>(new Storage(fname, false));
     auto data = file->readAttributes("test", false); // only one level
     EXPECT_EQ(data["spam"].asString(), attr["spam"].asString());
+    EXPECT_EQ(data["hello-world"].asInt(), std::numeric_limits<long>::max());
     EXPECT_FALSE(data.hasKey("foo"));
 
     data = file->readAttributes("test", true); // recursive

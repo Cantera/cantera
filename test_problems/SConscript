@@ -32,7 +32,7 @@ class Test(object):
                  blessedName='output_blessed.txt', arguments=(), options='',
                  artifacts=(), comparisons=(), profiles=(), ignoreLines=(),
                  tolerance=1e-5, threshold=1e-14,
-                 dependencies=(), source_files=(), slow=False):
+                 dependencies=(), source_files=(), slow=False, expected_exit_code=0):
 
         if slow and env["skip_slow_tests"]:
             return
@@ -79,7 +79,7 @@ class Test(object):
             test_blessed_file=blessedName, test_command_options=options,
             test_comparisons=comparisons, test_profiles=profiles,
             test_csv_threshold=threshold, test_csv_tolerance=tolerance,
-            test_ignoreLines=ignoreLines)
+            test_ignoreLines=ignoreLines, test_expected_exit_code=expected_exit_code)
 
         localenv.Depends(env['test_results'], run)
         localenv.Depends(run, env['build_targets'])
@@ -251,6 +251,9 @@ Test('cxx-rankine', 'cxx_samples', '#build/samples/cxx/rankine/rankine',
      'rankine_blessed.txt')
 Test('clib-demo', 'clib',
      '#build/samples/clib/demo', 'clib_demo_blessed.txt')
+Test('clib-demo-error', 'clib_error', '#build/samples/clib/demo',
+     'clib_demo_error_blessed.txt', ignoreLines=['Error on line'],
+     dependencies=['clib_error/gri30.yaml'], expected_exit_code=1)
 
 # C++ programs from User Guide
 Test('cxx-guide-demo1a', 'cxx_userguide', '#build/samples/userguide/demo1a',
