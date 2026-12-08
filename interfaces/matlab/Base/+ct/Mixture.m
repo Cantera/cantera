@@ -355,8 +355,7 @@ classdef Mixture < handle
             %     Vector or string specifying the moles of species.
 
             if isa(moles, 'double')
-                l = length(moles);
-                ct.impl.call('mMix_setMoles', obj.mixID, l, moles);
+                ct.impl.call('mMix_setMoles', obj.mixID, moles);
             elseif isa(moles, 'char')
                 ct.impl.call('mMix_setMolesByName', obj.mixID, moles);
             else
