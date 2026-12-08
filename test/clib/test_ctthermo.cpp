@@ -16,8 +16,8 @@ TEST(ctthermo, thermo)
     int32_t sol = sol_newSolution("gri30.yaml", "gri30", "none");
     int32_t thermo = sol_thermo(sol);
     ASSERT_GE(thermo, 0);
-    size_t nsp = thermo_nSpecies(thermo);
-    ASSERT_EQ(nsp, 53u);
+    int32_t ns = thermo_nSpecies(thermo);
+    ASSERT_EQ(ns, 53);
 
     ret = thermo_setTemperature(thermo, 500);
     ASSERT_EQ(ret, 0);
@@ -32,7 +32,6 @@ TEST(ctthermo, thermo)
     ASSERT_GT(T, 2200);
     ASSERT_LT(T, 2300);
 
-    size_t ns = thermo_nSpecies(thermo);
     vector<double> work(ns);
     vector<double> X(ns);
     thermo_getMoleFractions(thermo, ns, X.data());

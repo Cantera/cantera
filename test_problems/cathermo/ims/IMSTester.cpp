@@ -18,7 +18,7 @@
 using namespace std;
 using namespace Cantera;
 
-int main(int argc, char** argv)
+int main()
 {
 
     try {

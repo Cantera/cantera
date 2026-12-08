@@ -166,7 +166,12 @@ class CLibSourceGenerator(SourceGenerator):
                 f"{cxx_type} out",
                 "int(out.size())",
             ]
-            after = f"std::copy(out.begin(), out.end(), {c_args[-1].name});"
+            length = c_args[-2].name
+            after = (
+                f'checkArraySize("{c_func.name}", std::max({length}, int32_t{{0}}), '
+                f'out.size());\n'
+                f"std::copy(out.begin(), out.end(), {c_args[-1].name});"
+            )
         elif cxx_type.endswith("*"):
             buffer = [
                 "auto out",
@@ -321,7 +326,7 @@ class CLibSourceGenerator(SourceGenerator):
         handle, buffer, rafter, rbase = self._ret_crosswalk(c_func, cxx_func)
         args, before, after, bases = self._par_crosswalk(c_func, cxx_func, base)
         if rafter:
-            after.append(rafter)
+            after.extend(rafter.splitlines())
         if rbase:
             bases.add(rbase)
 
@@ -442,9 +447,12 @@ class CLibSourceGenerator(SourceGenerator):
         for c_func, recipe in zip(headers.funcs, headers.recipes):
             msg = f"   scaffolding {c_func.name!r} header"
             _LOGGER.debug(msg)
+            declaration = c_func.declaration()
+            if not c_func.arglist:
+                declaration = f"{c_func.ret_type} {c_func.name}(void)"
             declarations.append(
                 template.render(
-                    declaration=c_func.declaration(),
+                    declaration=declaration,
                     annotations=self._scaffold_annotation(c_func, recipe.what)))
         declarations = "\n\n".join(declarations)
 

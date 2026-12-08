@@ -106,7 +106,8 @@ TEST(ctonedim, freeflame)
 
     int32_t sol = sol_newSolution("h2o2.yaml", "ohmech", "default");
     int32_t ph = sol_thermo(sol);
-    size_t nsp = thermo_nSpecies(ph);
+    int32_t nsp = thermo_nSpecies(ph);
+    ASSERT_GT(nsp, 0);
 
     // reactants
     double uin = .3;
@@ -159,7 +160,7 @@ TEST(ctonedim, freeflame)
     domain_setProfile(flow, "velocity", 4, locs.data(), 4, value.data());
     value = {T, T, Tad, Tad};
     domain_setProfile(flow, "T", 4, locs.data(), 4, value.data());
-    for (size_t i = 0; i < nsp; i++) {
+    for (int32_t i = 0; i < nsp; i++) {
         value = {yin[i], yin[i], yout[i], yout[i]};
         int32_t buflen = thermo_speciesName(ph, i, 0, 0);
         vector<char> buf(buflen);
@@ -196,7 +197,9 @@ TEST(ctonedim, freeflame)
     ASSERT_EQ(comp, 2);
     nz = domain_nPoints(flow);
     vector<double> Tvec(nz);
-    domain_values(dom, "T", nz, Tvec.data());
+    EXPECT_EQ(domain_values(flow, "T", nz - 1, Tvec.data()), -1);
+    EXPECT_EQ(Tvec.front(), 0.0);
+    ASSERT_EQ(domain_values(flow, "T", nz, Tvec.data()), nz);
     double Tprev = Tvec[0];
     for (int32_t n = 0; n < domain_nPoints(flow); n++) {
         T = Tvec[n];

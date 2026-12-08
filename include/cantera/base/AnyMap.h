@@ -88,6 +88,9 @@ class AnyValue : public AnyBase
 {
 public:
     AnyValue();
+    AnyValue(const AnyValue&) = default;
+    AnyValue& operator=(const AnyValue&) = default;
+
     ~AnyValue();
 
     bool operator==(const AnyValue& other) const;

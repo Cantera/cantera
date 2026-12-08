@@ -777,7 +777,7 @@ class WaterProps;
 class HMWSoln : public MolalityVPSSTP
 {
 public:
-    ~HMWSoln();
+    ~HMWSoln() override;
 
     //! Construct and initialize an HMWSoln ThermoPhase object
     //! directly from an input file

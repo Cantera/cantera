@@ -105,12 +105,12 @@ void solve(DenseMatrix& A, span<double> b, size_t nrhs, size_t ldb)
             "Can only solve a square matrix");
     }
 
-    int info = 0;
     if (ldb == 0) {
         ldb = A.nColumns();
     }
     checkArraySize("solve(DenseMatrix& A, span<double> b)", b.size(), ldb * nrhs);
     #if CT_USE_LAPACK
+        int info = 0;
         ct_dgetrf(A.nRows(), A.nColumns(), A.data().data(),
                   A.nRows(), &A.ipiv()[0], info);
         if (info > 0) {
@@ -176,8 +176,8 @@ void increment(const DenseMatrix& A, span<const double> b, span<double> prod)
 
 void invert(DenseMatrix& A, size_t nn)
 {
-    int info=0;
     #if CT_USE_LAPACK
+        int info = 0;
         integer n = static_cast<int>(nn != npos ? nn : A.nRows());
         ct_dgetrf(n, n, A.data().data(), static_cast<int>(A.nRows()),
                   &A.ipiv()[0], info);

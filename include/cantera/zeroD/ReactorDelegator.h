@@ -47,6 +47,9 @@ public:
 
     //! @copydoc ReactorBase::surfaceProductionRates
     virtual span<double> surfaceProductionRates() = 0;
+
+protected:
+    ~ReactorAccessor() = default;
 };
 
 //! Delegate methods of the Reactor class to external functions

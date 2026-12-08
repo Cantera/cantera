@@ -11,7 +11,7 @@
 using namespace std;
 using namespace Cantera;
 
-int main(int argc, char** argv)
+int main()
 {
     int retn = 0;
     size_t i;

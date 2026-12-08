@@ -25,7 +25,7 @@ private:
     Interface() = default;
 
 public:
-    ~Interface() {}
+    ~Interface() override = default;
     Interface(const Interface&) = delete;
     Interface& operator=(const Interface&) = delete;
 

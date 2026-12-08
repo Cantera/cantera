@@ -410,15 +410,13 @@ Eigen::VectorXd EEDFTwoTermApproximation::iterate(const Eigen::VectorXd& f0, dou
     }
     if (solver.info() != Eigen::Success) {
         throw CanteraError("EEDFTwoTermApproximation::iterate",
-            "Error SparseLU solver", "Decomposition failed");
-        return f0;
+            "SparseLU decomposition failed");
     }
 
     // solve f0
     Eigen::VectorXd f1 = solver.solve(f0);
     if(solver.info() != Eigen::Success) {
         throw CanteraError("EEDFTwoTermApproximation::iterate", "Solving failed");
-        return f0;
     }
 
     checkFinite("EEDFTwoTermApproximation::converge: f0", asSpan(f1));

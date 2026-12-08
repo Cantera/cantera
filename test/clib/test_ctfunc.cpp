@@ -92,7 +92,7 @@ TEST(ctfunc, tabulated_linear)
 {
     vector<double> params = {0., 1., 2., 1., 0., 1.};
 
-    int32_t fcn = func1_newAdvanced("tabulated-linear", params.size(), params.data());
+    int32_t fcn = func1_newAdvanced("tabulated-linear", static_cast<int32_t>(params.size()), params.data());
     ASSERT_GE(fcn, 0);
     EXPECT_DOUBLE_EQ(func1_eval(fcn, 0.5), 0.5);
 
@@ -104,7 +104,7 @@ TEST(ctfunc, tabulated_previous)
 {
     vector<double> params = {0., 1., 2., 1., 0., 1.};
 
-    int32_t fcn = func1_newAdvanced("tabulated-previous", params.size(), params.data());
+    int32_t fcn = func1_newAdvanced("tabulated-previous", static_cast<int32_t>(params.size()), params.data());
     ASSERT_GE(fcn, 0);
     EXPECT_DOUBLE_EQ(func1_eval(fcn, 0.5), 1.);
 }
@@ -115,12 +115,12 @@ TEST(ctfunc, poly)
     double a1 = .25;
     double a2 = .125;
     vector<double> params = {a2, a1, a0};
-    int32_t fcn = func1_newAdvanced("polynomial3", params.size(), params.data());
+    int32_t fcn = func1_newAdvanced("polynomial3", static_cast<int32_t>(params.size()), params.data());
     ASSERT_GE(fcn, 0);
     EXPECT_DOUBLE_EQ(func1_eval(fcn, .5), (a2 * .5 + a1) * .5 + a0);
 
     params = {1, 0, -2.2, 3.1};
-    fcn = func1_newAdvanced("polynomial3", params.size(), params.data());
+    fcn = func1_newAdvanced("polynomial3", static_cast<int32_t>(params.size()), params.data());
     int32_t buflen = func1_write(fcn, "x", 0, 0);
     vector<char> buf(buflen);
     func1_write(fcn, "x", buflen, buf.data());
@@ -135,7 +135,7 @@ TEST(ctfunc, Fourier)
     double b1 = .125;
     double omega = 2.;
     vector<double> params = {a0, a1, omega, b1};
-    int32_t fcn = func1_newAdvanced("Fourier", params.size(), params.data());
+    int32_t fcn = func1_newAdvanced("Fourier", static_cast<int32_t>(params.size()), params.data());
     ASSERT_GE(fcn, 0);
     EXPECT_DOUBLE_EQ(
         func1_eval(fcn, .5), .5 * a0 + a1 * cos(omega * .5) + b1 * sin(omega * .5));
@@ -147,7 +147,7 @@ TEST(ctfunc, Gaussian)
     double t0 = .6;
     double fwhm = .25;
     vector<double> params = {A, t0, fwhm};
-    int32_t fcn = func1_newAdvanced("Gaussian", params.size(), params.data());
+    int32_t fcn = func1_newAdvanced("Gaussian", static_cast<int32_t>(params.size()), params.data());
     ASSERT_GE(fcn, 0);
     double tau = fwhm / (2. * sqrt(log(2.)));
     double x = - t0 / tau;
@@ -163,7 +163,7 @@ TEST(ctfunc, Arrhenius)
     double b = 2.7;
     double E = 2.619184e+07 / GasConstant;
     vector<double> params = {A, b, E};
-    int32_t fcn = func1_newAdvanced("Arrhenius", params.size(), params.data());
+    int32_t fcn = func1_newAdvanced("Arrhenius", static_cast<int32_t>(params.size()), params.data());
     ASSERT_GE(fcn, 0);
     EXPECT_DOUBLE_EQ(func1_eval(fcn, 1000.), A * pow(1000., b) * exp(-E/1000.));
 }
@@ -270,7 +270,7 @@ TEST(ctmath, generic)
     // Composite function reported in issue #752
 
     vector<double> params = {0., 0., 1., 1.};
-    int32_t fs = func1_newAdvanced("Fourier", params.size(), params.data()); // sin(x)
+    int32_t fs = func1_newAdvanced("Fourier", static_cast<int32_t>(params.size()), params.data()); // sin(x)
     auto func1_s = newFunc1("sin", 1.);
     EXPECT_DOUBLE_EQ(func1_eval(fs, 0.5), func1_s->eval(0.5));
 

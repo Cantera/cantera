@@ -25,6 +25,9 @@ public:
     //! Base Constructor
     GeneralMatrix() = default;
 
+    GeneralMatrix(const GeneralMatrix&) = default;
+    GeneralMatrix& operator=(const GeneralMatrix&) = default;
+
     virtual ~GeneralMatrix() = default;
 
     //! Zero the matrix elements

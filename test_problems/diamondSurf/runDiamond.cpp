@@ -10,7 +10,7 @@
 using namespace std;
 using namespace Cantera;
 
-int main(int argc, char** argv)
+int main()
 {
     try {
         CanteraError::setStackTraceDepth(20);
@@ -70,7 +70,7 @@ int main(int argc, char** argv)
             } else if (k == 4) {
                 naH = 0;
             } else if (k > 4) {
-                int itp = k - 5;
+                size_t itp = k - 5;
                 naH = diamond100->nAtoms(itp, 0);
             }
             writelog("{} {} {}\n", k, naH, src[k]);

@@ -572,7 +572,6 @@ double PDSS_HKFT::g(const double temp, const double pres, const int ifunc) const
     } else {
         throw NotImplementedError("PDSS_HKFT::g");
     }
-    return 0.0;
 }
 
 double PDSS_HKFT::gstar(const double temp, const double pres, const int ifunc) const

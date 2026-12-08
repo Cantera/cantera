@@ -331,16 +331,15 @@ void ElemRearrange(size_t nComponents, span<const double> elementAbundances,
             // present in any amount. Then, we locate elements that are not
             // present in any amount. Return its identity in K.
             k = nelements;
-            size_t kk;
             for (size_t ielem = jr; ielem < nelements; ielem++) {
-                kk = orderVectorElements[ielem];
+                size_t kk = orderVectorElements[ielem];
                 if (eAbund[kk] != USEDBEFORE && eAbund[kk] > 0.0) {
                     k = ielem;
                     break;
                 }
             }
             for (size_t ielem = jr; ielem < nelements; ielem++) {
-                kk = orderVectorElements[ielem];
+                size_t kk = orderVectorElements[ielem];
                 if (eAbund[kk] != USEDBEFORE) {
                     k = ielem;
                     break;
@@ -358,7 +357,8 @@ void ElemRearrange(size_t nComponents, span<const double> elementAbundances,
 
             // Assign a large negative number to the element that we have
             // just found, in order to take it out of further consideration.
-            eAbund[kk] = USEDBEFORE;
+            size_t element = orderVectorElements[k];
+            eAbund[element] = USEDBEFORE;
 
             // CHECK LINEAR INDEPENDENCE OF CURRENT FORMULA MATRIX
             // LINE WITH PREVIOUS LINES OF THE FORMULA MATRIX
@@ -373,8 +373,7 @@ void ElemRearrange(size_t nComponents, span<const double> elementAbundances,
             // indices are flipped compared to the previous routine)
             for (size_t j = 0; j < nComponents; ++j) {
                 size_t jj = orderVectorSpecies[j];
-                kk = orderVectorElements[k];
-                sm[j + jr*nComponents] = mphase->nAtoms(jj,kk);
+                sm[j + jr*nComponents] = mphase->nAtoms(jj, element);
             }
             if (jl > 0) {
                 // Compute the coefficients of JA column of the the upper

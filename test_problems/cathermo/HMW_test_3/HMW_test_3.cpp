@@ -29,7 +29,7 @@ void pAtable(HMWSoln* HMW)
 
 }
 
-int main(int argc, char** argv)
+int main()
 {
 
     int retn = 0;

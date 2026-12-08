@@ -126,7 +126,7 @@ void printSurf(ostream& oooo, ThermoPhase* surfPhaseTP, InterfaceKinetics* iKin_
     oooo << "Sum of coverages = " << sum << endl;
 }
 
-int main(int argc, char** argv)
+int main()
 {
     string infile = "haca2.yaml";
     string gasPhaseName = "gas";

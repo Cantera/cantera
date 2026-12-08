@@ -808,8 +808,8 @@ void Substance::set_TPp(double Temp, double Pressure)
     bool have_prev = false;
 
     // loop
-    while (P_here = Pp(),
-            fabs(Pressure - P_here) >= ErrP* Pressure || LoopCount == 0) {
+    for (P_here = Pp(); fabs(Pressure - P_here) >= ErrP * Pressure || LoopCount == 0;
+         P_here = Pp()) {
         double res = P_here - Pressure;
         if (have_prev && kbr == 0 && res*res_prev < 0.0) {
             // The residual changed sign between the previous and current specific

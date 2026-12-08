@@ -1,0 +1,9 @@
+
+*******************************************************************************
+InputFileError thrown by AnyValue::getMapWhere:
+Element is not a mapping or list of mappings.
+Looking for a mapping with key 'name' = 'gri30'
+|  Line |
+>     1 > phases: []
+                  ^
+*******************************************************************************

@@ -723,7 +723,7 @@ void accumulateStoichProduct(const Eigen::SparseMatrix<double>& stoichMat,
         // accumulate column m of the product into the dense scatter, touching
         // only species rows k that actually appear
         for (typename Derived::InnerIterator it(dRoP.derived(), m); it; ++it) {
-            int i = it.row(); // reaction index
+            Eigen::Index i = it.row(); // reaction index
             double v = sign * it.value();
             for (Eigen::SparseMatrix<double>::InnerIterator sit(stoichMat, i);
                  sit; ++sit) {

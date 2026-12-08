@@ -27,6 +27,9 @@ struct ReactionData
 {
     ReactionData() = default;
 
+    ReactionData(const ReactionData&) = default;
+    ReactionData& operator=(const ReactionData&) = default;
+
     virtual ~ReactionData() = default;
 
     //! Update data container based on temperature *T*

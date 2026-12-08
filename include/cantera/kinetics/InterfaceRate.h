@@ -79,6 +79,9 @@ class InterfaceRateBase
 public:
     InterfaceRateBase();
 
+    InterfaceRateBase(const InterfaceRateBase&) = default;
+    InterfaceRateBase& operator=(const InterfaceRateBase&) = default;
+
     virtual ~InterfaceRateBase() = default;
 
     //! Perform object setup based on AnyMap node information

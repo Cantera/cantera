@@ -1616,7 +1616,7 @@ string SolutionArray::_detectMode(const set<string>& names, bool native)
     const auto& nativeState = m_sol->thermo()->nativeState();
     bool usesNativeState = false;
     auto surf = std::dynamic_pointer_cast<SurfPhase>(m_sol->thermo());
-    bool found;
+    bool found = false;
     for (const auto& item : m_sol->thermo()->fullStates()) {
         found = true;
         string name;
@@ -1726,7 +1726,7 @@ void SolutionArray::readEntry(const string& fname, const string& name,
     m_meta = file.readAttributes(path, true);
     if (m_meta.hasKey("size")) {
         // one-dimensional array
-        resize(m_meta["size"].as<long int>());
+        resize(checkedIntegerCast<int>(m_meta["size"].as<long int>(), "SolutionArray::resize"));
         m_meta.erase("size");
     } else if (m_meta.hasKey("api-shape")) {
         // API uses multiple dimensions to interpret C++ SolutionArray
@@ -1903,7 +1903,7 @@ void SolutionArray::readEntry(const AnyMap& root, const string& name, const stri
     long size = 0;
     if (path.hasKey("size")) {
         // one-dimensional array
-        resize(path["size"].asInt());
+        resize(checkedIntegerCast<int>(path["size"].asInt(), "SolutionArray::resize"));
     } else if (path.hasKey("api-shape")) {
         // API uses multiple dimensions to interpret C++ SolutionArray
         auto& shape = path["api-shape"].asVector<long int>();

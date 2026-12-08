@@ -734,8 +734,8 @@ void PlasmaPhase::updateElasticElectronEnergyLossCoefficient(size_t i)
 
 double PlasmaPhase::elasticPowerLoss()
 {
-    if (m_electronEnergyDist.size() != m_nPoints
-        || m_electronEnergyDistDiff.size() != m_nPoints) {
+    if (static_cast<size_t>(m_electronEnergyDist.size()) != m_nPoints
+        || static_cast<size_t>(m_electronEnergyDistDiff.size()) != m_nPoints) {
         throw CanteraError("PlasmaPhase::elasticPowerLoss:",
             "EEDF not initialized");
     }

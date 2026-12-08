@@ -29,7 +29,7 @@ public:
 
 }
 
-int main(int argc, char** argv)
+int main()
 {
     try {
         setLogger(make_unique<TestLogger>());

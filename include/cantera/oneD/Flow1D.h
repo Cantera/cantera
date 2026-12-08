@@ -53,7 +53,7 @@ public:
     //! @param points  initial number of grid points
     Flow1D(shared_ptr<Solution> phase, const string& id="", size_t points=1);
 
-    ~Flow1D();
+    ~Flow1D() override;
 
     string domainType() const override;
 

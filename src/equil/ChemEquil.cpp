@@ -753,9 +753,9 @@ int ChemEquil::equilibrate(ThermoPhase& s, const char* XYstr,
             if (stalled) {
                 // Rank-truncated least-squares step: components of the step
                 // along directions the Jacobian cannot resolve are dropped.
-                MappedMatrix J(const_cast<double*>(jac.data().data()),
-                               jac.nRows(), jac.nColumns());
-                Eigen::JacobiSVD<Eigen::MatrixXd> svd(
+                ConstMappedMatrix J(jac.data().data(), jac.nRows(), jac.nColumns());
+                // The Jacobian is square, so the SVD does not need a QR preconditioner.
+                Eigen::JacobiSVD<Eigen::MatrixXd, Eigen::NoQRPreconditioner> svd(
                     J, Eigen::ComputeThinU | Eigen::ComputeThinV);
                 // The Jacobian is evaluated by forward differences with a relative
                 // perturbation of 1e-7 (see equilJacobian()), so its elements are
@@ -763,7 +763,7 @@ int ChemEquil::equilibrate(ThermoPhase& s, const char* XYstr,
                 // Singular values below this threshold are indistinguishable from
                 // the noise in the finite difference approximation.
                 svd.setThreshold(1e-7);
-                rankDeficient = svd.rank() < nvar;
+                rankDeficient = svd.rank() < J.cols();
                 asVectorXd(res_trial) = svd.solve(asVectorXd(res_trial).eval());
             } else {
                 solve(jac, res_trial);

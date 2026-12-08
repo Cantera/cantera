@@ -26,7 +26,7 @@ CanteraError::CanteraError(const string& procedure) :
     }
 }
 
-const char* CanteraError::what() const throw()
+const char* CanteraError::what() const noexcept
 {
     try {
         formattedMessage_ = "\n" + string(79, '*') + "\n";

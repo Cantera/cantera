@@ -907,7 +907,7 @@ double VCS_SOLVE::vcs_phaseStabilityTest(const size_t iph)
 
     // We will do a full Newton calculation later, but for now, ...
     bool doSuccessiveSubstitution = true;
-    double funcPhaseStability;
+    double funcPhaseStability = 0.0;
     vector<double> X_est(nsp, 0.0);
     vector<double> delFrac(nsp, 0.0);
     vector<double> E_phi(nsp, 0.0);

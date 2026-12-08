@@ -14,6 +14,7 @@
 #include "ct_defs.h"
 #include "cantera/base/fmt.h"
 #include <exception>
+#include <utility>
 
 namespace Cantera
 {
@@ -90,11 +91,14 @@ public:
         }
     }
 
+    CanteraError(const CanteraError&) = default;
+    CanteraError& operator=(const CanteraError&) = default;
+
     //! Destructor for base class does nothing
-    virtual ~CanteraError() throw() {};
+    ~CanteraError() noexcept override {};
 
     //! Get a description of the error
-    const char* what() const throw() override;
+    const char* what() const noexcept override;
 
     //! Method overridden by derived classes to format the error message
     virtual string getMessage() const;
@@ -163,6 +167,16 @@ private:
     size_t sz_, reqd_;
 };
 
+//! Convert an integer for an API with a narrower range without truncating it.
+template<class To, class From>
+To checkedIntegerCast(From value, const char* procedure)
+{
+    if (!std::in_range<To>(value)) {
+        throw CanteraError(procedure, "Integer value {} is out of range.", value);
+    }
+    return static_cast<To>(value);
+}
+
 //! Wrapper for throwing ArraySizeError.
 //! Used to reduce boilerplate implementation and spurious lack of code coverage.
 inline void checkArraySize(const char* procedure, size_t available, size_t required)
@@ -191,7 +205,7 @@ public:
     IndexError(const string& func, const string& arrayName, size_t m, size_t arrSize) :
         CanteraError(func), arrayName_(arrayName), m_(m), m_size(arrSize) {}
 
-    ~IndexError() throw() override {};
+    ~IndexError() noexcept override {};
     string getMessage() const override;
     string getClass() const override {
         return "IndexError";

@@ -1201,7 +1201,8 @@ void Flow1D::setMeta(const AnyMap& state)
             m_refiner->setGridMin(criteria["grid-min"].asDouble());
         }
         if (criteria.hasKey("max-points")) {
-            m_refiner->setMaxPoints(criteria["max-points"].asInt());
+            m_refiner->setMaxPoints(checkedIntegerCast<int>(
+                criteria["max-points"].asInt(), "Flow1D::setMeta"));
         }
     }
 

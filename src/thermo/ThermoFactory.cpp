@@ -162,7 +162,8 @@ void addElements(ThermoPhase& thermo, const vector<string>& element_names,
         if (local_elements.count(symbol)) {
             auto& element = *local_elements.at(symbol);
             double weight = element["atomic-weight"].asDouble();
-            long int number = element.getInt("atomic-number", 0);
+            int number = checkedIntegerCast<int>(element.getInt("atomic-number", 0),
+                "addElements");
             double e298 = element.getDouble("entropy298", ENTROPY298_UNKNOWN);
             thermo.addElement(symbol, weight, number, e298);
         } else if (allow_default) {
