@@ -5,6 +5,8 @@ coverage:
   - ext/.*
   - test/.*
   - test_problems/.*
+  - interfaces/matlab/**/buildInterface.m
+  - interfaces/matlab/**/ctLib.m
 
 comment:
   behavior: once
