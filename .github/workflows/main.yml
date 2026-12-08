@@ -1387,3 +1387,12 @@ jobs:
         CANTERA_MATLAB_TEST_EXECUTION_MODE: ${{ runner.os == 'Linux' && 'outofprocess' || 'inprocess' }}
       with:
         select-by-folder: test/matlab
+        source-folder: interfaces/matlab
+        code-coverage-cobertura: matlab-coverage.xml
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      with:
+        files: ./matlab-coverage.xml
+        disable_search: true
+        fail_ci_if_error: true
+      if: matrix.release == 'latest'
