@@ -53,6 +53,28 @@ inline void sparseCscData(const Eigen::SparseMatrix<double>& mat,
     }
 }
 
+#define KIN_MATRIX(FUNC_NAME) \
+    inline Eigen::SparseMatrix<double> kin_ ## FUNC_NAME(Cantera::Kinetics* object) \
+    { return object->FUNC_NAME(); }
+
+KIN_MATRIX(reactantStoichCoeffs)
+KIN_MATRIX(productStoichCoeffs)
+KIN_MATRIX(revProductStoichCoeffs)
+KIN_MATRIX(fwdRatesOfProgress_ddX)
+KIN_MATRIX(fwdRatesOfProgress_ddCi)
+KIN_MATRIX(revRatesOfProgress_ddX)
+KIN_MATRIX(revRatesOfProgress_ddCi)
+KIN_MATRIX(netRatesOfProgress_ddX)
+KIN_MATRIX(netRatesOfProgress_ddCi)
+KIN_MATRIX(creationRates_ddX)
+KIN_MATRIX(creationRates_ddCi)
+KIN_MATRIX(destructionRates_ddX)
+KIN_MATRIX(destructionRates_ddCi)
+KIN_MATRIX(netProductionRates_ddX)
+KIN_MATRIX(netProductionRates_ddCi)
+
+#undef KIN_MATRIX
+
 #define KIN_1D(FUNC_NAME) \
     inline void kin_ ## FUNC_NAME(Cantera::Kinetics* object, std::span<double> data) \
     { object->FUNC_NAME(data); }

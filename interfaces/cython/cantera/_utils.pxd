@@ -118,3 +118,26 @@ cdef anymap_to_py(CxxAnyMap m)
 
 cdef CxxAnyValue python_to_anyvalue(item, name=*) except *
 cdef anyvalue_to_python(string name, CxxAnyValue v)
+
+cdef extern from "cantera/cython/OperationGuard.h" namespace "Cantera":
+    cdef enum class PythonOperationKind:
+        Read
+        Write
+        Solver
+    cdef cppclass PythonOperationGuard:
+        cbool tryEnter(PythonOperationKind) except +
+        void waitAndEnter(PythonOperationKind) except + nogil
+        cbool enterCallback() noexcept
+        void leaveCallback() noexcept
+        void leave() noexcept
+
+# Export one instance through Cython's module C API to all extension modules.
+cdef PythonOperationGuard _operation_guard
+
+cdef inline void enter_operation(PythonOperationKind kind) except *:
+    if not _operation_guard.tryEnter(kind):
+        with nogil:
+            _operation_guard.waitAndEnter(kind)
+
+cdef inline void leave_operation() noexcept:
+    _operation_guard.leave()

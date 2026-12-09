@@ -1,4 +1,7 @@
 import copy
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 import numpy as np
 import pytest
 from pytest import approx
@@ -18,6 +21,29 @@ class TestTransport:
     def test_scalar_properties(self, phase):
         assert phase.viscosity > 0.0
         assert phase.thermal_conductivity > 0.0
+
+    @pytest.mark.skipif(getattr(sys, "_is_gil_enabled", lambda: True)(),
+                        reason="requires GIL-disabled Python")
+    def test_concurrent_viscosity_alias(self):
+        gas = ct.Solution("gri30.yaml")
+        gas.TPX = 1100, ct.one_atm, "CH4:1,O2:2,N2:7.52"
+        reference = ct.Solution("gri30.yaml")
+        reference.TPX = gas.TPX
+        expected = reference.viscosity
+        alias = gas["CH4"]
+        start = Barrier(2, timeout=10)
+
+        def read(phase):
+            values = []
+            for _ in range(100):
+                start.wait()
+                values.append(phase.viscosity)
+            return values
+
+        with ThreadPoolExecutor(2) as pool:
+            futures = [pool.submit(read, phase) for phase in (gas, alias)]
+            for future in futures:
+                np.testing.assert_allclose(future.result(), expected, rtol=1e-12, atol=0)
 
     def test_unityLewis(self, phase):
         phase.transport_model = 'unity-Lewis-number'

@@ -6,6 +6,7 @@
 // at https://cantera.org/license.txt for license and copyright information.
 
 #include "cantera/kinetics/InterfaceKinetics.h"
+#include "RateUpdateGuard.h"
 #include "cantera/zeroD/ReactorNet.h"
 #include "cantera/zeroD/ReactorFactory.h"
 #include "cantera/zeroD/ReactorSurface.h"
@@ -203,6 +204,7 @@ void InterfaceKinetics::getRevRateConstants(span<double> krev, bool doIrreversib
 
 void InterfaceKinetics::updateROP()
 {
+    RateUpdateGuard guard(this);
     // evaluate rate constants and equilibrium constants at temperature and phi
     // (electric potential)
     _update_rates_T();

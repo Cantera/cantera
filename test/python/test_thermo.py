@@ -1,4 +1,6 @@
 import gc
+import sys
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pytest
 from pytest import approx
@@ -16,6 +18,24 @@ def setup_thermo_phase_tests(request):
 
 @pytest.mark.usefixtures('setup_thermo_phase_tests')
 class TestThermoPhase:
+
+    @pytest.mark.skipif(sys.platform == "emscripten", reason="requires worker threads")
+    def test_tp_input_can_call_worker(self):
+        gas = self.phase
+
+        class Inputs(tuple):
+            def __getitem__(self, i):
+                pool.submit(setattr, gas, "TP", (None, 2 * ct.one_atm)).result(timeout=5)
+                return super().__getitem__(i)
+
+        class Temperature:
+            def __float__(self):
+                return pool.submit(lambda: gas.TP[0] + 100).result(timeout=5)
+
+        initial_T = gas.T
+        with ThreadPoolExecutor(1) as pool:
+            gas.TP = Inputs((Temperature(), None))
+        assert gas.TP == approx((initial_T + 100, 2 * ct.one_atm))
 
     def test_source(self):
         assert self.phase.source == 'h2o2.yaml'
