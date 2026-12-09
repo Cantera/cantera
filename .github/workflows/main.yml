@@ -300,37 +300,6 @@ jobs:
       run: python3 `which scons` test-gtest test-legacy --debug=time
     - name: Run Python tests
       run: python3 `which scons` test-python show_long_tests=yes verbose_tests=yes
-    - name: Set environment variables for MATLAB
-      run: |
-        LIB_STDCXX=$(ldconfig -p | grep libstdc++.so.6 | awk '{print $4}' | head -n 1)
-        echo "LD_PRELOAD=$LIB_STDCXX" >> $GITHUB_ENV
-    - name: Set up MATLAB
-      uses: matlab-actions/setup-matlab@561cd5a9cb2e0fad85552fa38f63101ac36c8e17 # v3.2.0
-    - name: Build MATLAB C++ Interface
-      uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3.3.0
-      env:
-        CANTERA_ROOT: ${{ github.workspace }}
-        CANTERA_DATA: ${{ github.workspace }}/data
-      with:
-        command: |
-          ctDir = getenv('CANTERA_ROOT');
-          ctToolboxDir = fullfile(ctDir, 'interfaces', 'matlab');
-          ctIncludeDir = fullfile(ctDir, 'interfaces', 'clib', 'include');
-          ctLibDir = fullfile(ctDir, 'build', 'lib');
-          addpath(genpath(ctToolboxDir));
-          ct.buildInterface(ctToolboxDir, ctIncludeDir, ctLibDir);
-    - name: Test the MATLAB interface and generate coverage report
-      uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3.3.0
-      env:
-        # Temporary, as for the 'matlab' job on Linux
-        CANTERA_MATLAB_TEST_EXECUTION_MODE: outofprocess
-        CANTERA_ROOT: ${{ github.workspace }}
-        CANTERA_DATA: ${{ github.workspace }}/data
-      with:
-        command: |
-          ctDir = getenv('CANTERA_ROOT');
-          addpath(fullfile(ctDir, 'test', 'matlab'));
-          matlabCoverage;
     - name: Build the .NET interface
       run: dotnet build
       working-directory: interfaces/dotnet
@@ -367,17 +336,11 @@ jobs:
         name: dotnet-coverage-report
         path: interfaces/dotnet/coveragereport*
         retention-days: 5
-    - name: Archive MATLAB coverage results
-      uses: actions/upload-artifact@v7
-      with:
-        name: matlab-coverage-report
-        path: test/matlab/matlabCoverage*
-        retention-days: 5
     - name: Upload Coverage to Codecov
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       with:
         verbose: true
-        files: ./coverage.xml,./build/pycov.xml,./interfaces/dotnet/coverage.cobertura.xml,./test/matlab/matlabCoverage.xml
+        files: ./coverage.xml,./build/pycov.xml,./interfaces/dotnet/coverage.cobertura.xml
         fail_ci_if_error: true
 
   type-checking:
