@@ -300,35 +300,6 @@ jobs:
       run: python3 `which scons` test-gtest test-legacy --debug=time
     - name: Run Python tests
       run: python3 `which scons` test-python show_long_tests=yes verbose_tests=yes
-    - name: Set environment variables for MATLAB
-      run: |
-        LIB_STDCXX=$(ldconfig -p | grep libstdc++.so.6 | awk '{print $4}' | head -n 1)
-        echo "LD_PRELOAD=$LIB_STDCXX" >> $GITHUB_ENV
-    - name: Set up MATLAB
-      uses: matlab-actions/setup-matlab@561cd5a9cb2e0fad85552fa38f63101ac36c8e17 # v3.2.0
-    - name: Build MATLAB C++ Interface
-      uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3.3.0
-      env:
-        CANTERA_ROOT: ${{ github.workspace }}
-        CANTERA_DATA: ${{ github.workspace }}/data
-      with:
-        command: |
-          ctDir = getenv('CANTERA_ROOT');
-          ctToolboxDir = fullfile(ctDir, 'interfaces', 'matlab');
-          ctIncludeDir = fullfile(ctDir, 'interfaces', 'clib', 'include');
-          ctLibDir = fullfile(ctDir, 'build', 'lib');
-          addpath(genpath(ctToolboxDir));
-          ct.buildInterface(ctToolboxDir, ctIncludeDir, ctLibDir);
-    - name: Test the MATLAB interface and generate coverage report
-      uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3.3.0
-      env:
-        CANTERA_ROOT: ${{ github.workspace }}
-        CANTERA_DATA: ${{ github.workspace }}/data
-      with:
-        command: |
-          ctDir = getenv('CANTERA_ROOT');
-          addpath(fullfile(ctDir, 'test', 'matlab'));
-          matlabCoverage;
     - name: Build the .NET interface
       run: dotnet build
       working-directory: interfaces/dotnet
@@ -365,17 +336,11 @@ jobs:
         name: dotnet-coverage-report
         path: interfaces/dotnet/coveragereport*
         retention-days: 5
-    - name: Archive MATLAB coverage results
-      uses: actions/upload-artifact@v7
-      with:
-        name: matlab-coverage-report
-        path: test/matlab/matlabCoverage*
-        retention-days: 5
     - name: Upload Coverage to Codecov
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       with:
         verbose: true
-        files: ./coverage.xml,./build/pycov.xml,./interfaces/dotnet/coverage.cobertura.xml,./test/matlab/matlabCoverage.xml
+        files: ./coverage.xml,./build/pycov.xml,./interfaces/dotnet/coverage.cobertura.xml
         fail_ci_if_error: true
 
   type-checking:
@@ -1259,27 +1224,16 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-24.04, windows-2025, macos-15]
-        release: [R2024a, latest]
+        release: [R2024b, latest]
         include:
-        - os: 'macos-15'
-          release: 'R2024b'
-        - os: 'macos-15'
+        - os: 'macos-26'
           release: 'latest'
-        - os: 'windows-2022'
-          release: 'R2024a'
-        exclude:
-        - os: 'ubuntu-24.04'
-          release: 'R2024a'
-          # excluded due to glibc compatility issues; see #2035
-        - os: 'windows-2025'
-          release: 'R2024a'
-          # excluded due to Visual Studio 2026 incompatibility; see #2152
       fail-fast: false
     env:
       CANTERA_ROOT: ${{ github.workspace }}
       CANTERA_DATA: ${{ github.workspace }}/data
     runs-on: ${{ matrix.os }}
-    needs: [ubuntu-multiple-pythons, macos-multiple-pythons, windows-2022, windows]
+    needs: [ubuntu-multiple-pythons, macos-multiple-pythons, windows]
     timeout-minutes: 60
     steps:
     - uses: actions/checkout@v7
@@ -1291,15 +1245,6 @@ jobs:
       uses: actions/setup-python@v7
       with:
         python-version: "3.12"
-    - name: Install library dependencies with micromamba (Windows)
-      uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
-      with:
-        environment-name: test-env
-        create-args: >-
-          yaml-cpp openblas highfive fmt=12.0
-        init-shell: powershell
-        post-cleanup: none
-      if: matrix.os == 'windows-2022'
     - name: Install Brew dependencies (macOS)
       run: |
         echo "Running on `sysctl -n machdep.cpu.brand_string`"
@@ -1374,10 +1319,13 @@ jobs:
         echo "${{ github.workspace }}/build/lib" >> $env:GITHUB_PATH
         echo "${{ github.workspace }}/interfaces/matlab/+ct/+impl/ctMatlab" >> $env:GITHUB_PATH
       if: runner.os == 'Windows'
-    - name: Add Micromamba library directory to PATH (Windows 2022)
+    - name: Install Visual C++ 2022 build tools (Windows, R2024b)
+      # R2024b supports Visual C++ 2022 at newest, but windows-2025 ships a newer
+      # Visual Studio, so mex finds no supported compiler; see #2152.
       run: |
-        echo "C:\Users\runneradmin\micromamba\envs\test-env\Library\bin" >> $env:GITHUB_PATH
-      if: matrix.os == 'windows-2022'
+        choco install visualstudio2022buildtools -y --no-progress
+        choco install visualstudio2022-workload-vctools -y --no-progress
+      if: runner.os == 'Windows' && matrix.release == 'R2024b'
     - name: Set up MATLAB
       uses: matlab-actions/setup-matlab@561cd5a9cb2e0fad85552fa38f63101ac36c8e17 # v3.2.0
       with:
@@ -1395,5 +1343,19 @@ jobs:
           ct.buildInterface(ctToolboxDir, ctIncludeDir, ctLibDir);
     - name: Run tests
       uses: matlab-actions/run-tests@214a16e600ef2c705a4b2dd6c0794dc6957682a9 # v3.3.0
+      env:
+        # Temporary: on Linux, MATLAB cannot load the library built with system
+        # dependencies in-process, because the libcurl bundled with MATLAB lacks
+        # symbols required by the system HDF5. Tests run in-process elsewhere.
+        CANTERA_MATLAB_TEST_EXECUTION_MODE: ${{ runner.os == 'Linux' && 'outofprocess' || 'inprocess' }}
       with:
         select-by-folder: test/matlab
+        source-folder: interfaces/matlab
+        code-coverage-cobertura: matlab-coverage.xml
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      with:
+        files: ./matlab-coverage.xml
+        disable_search: true
+        fail_ci_if_error: true
+      if: matrix.release == 'latest'
