@@ -1939,6 +1939,7 @@ class TestPlasmaPhase:
         from ruamel.yaml import YAML
         data = YAML(typ="safe").load(output_file.read_text())
         assert len(data["electron-collisions"]) == 2
+        assert "reactions" not in data
         for original, saved in zip(collisions, data["electron-collisions"]):
             assert saved["product"] == original["product"]
             assert saved["kind"] == original["kind"]
@@ -1953,6 +1954,68 @@ class TestPlasmaPhase:
         assert restored.n_reactions == gas.n_reactions == 1
         assert restored.forward_rate_constants == approx(
             gas.forward_rate_constants, rel=1e-10)
+
+    @pytest.mark.parametrize("rule, n_reactions", [
+        ("all", 1), ("none", 0),
+        ([{"reactions": "all"}, {"electron-collisions": "declared-species"}], 1),
+    ])
+    def test_electron_collision_roundtrip_preserves_membership(self, rule,
+                                                               n_reactions):
+        from ruamel.yaml import YAML
+        collisions = [
+            {"target": "Ar", "kind": "effective",
+             "energy-levels": [0.0, 1.0, 3.0],
+             "cross-sections": [2e-20, 3e-20, 2e-20]},
+            {"equation": "Ar + E => Ar_excited + E",
+             "type": "electron-collision-plasma", "kind": "excitation",
+             "energy-levels": [1.0, 2.0, 3.0],
+             "cross-sections": [0.0, 1e-21, 2e-21]},
+        ]
+        if rule != "all":
+            # Only included in the EEDF calculation, since 'Unknown' is not a
+            # species and is skipped by 'declared-species'
+            collisions.append(
+                {"equation": "Ar + E => Unknown + E",
+                 "type": "electron-collision-plasma", "kind": "excitation",
+                 "energy-levels": [2.0, 3.0], "cross-sections": [0.0, 1e-21]})
+        reactions = [{"equation": "Ar+ + E => Ar", "rate-constant":
+                      {"A": 1e10, "b": 0.0, "Ea": 0.0}}]
+        gas = self._collision_test_phase(collisions, rule=rule, reactions=reactions)
+        assert gas.n_reactions == n_reactions + (rule != "none")
+        restored = ct.Solution(yaml=gas.write_yaml(), name="test-plasma",
+                               transport_model=None)
+        restored.TPX = gas.TPX
+        assert restored.n_reactions == gas.n_reactions
+        assert ([R.equation for R in restored.reactions()]
+                == [R.equation for R in gas.reactions()])
+        # All collisions, including ones not in Kinetics, remain in the EEDF data
+        assert restored.elastic_power_loss == approx(gas.elastic_power_loss)
+        output = YAML(typ="safe").load(gas.write_yaml())
+        # Only the ordinary reaction is in the 'reactions' section. Collisions keep
+        # their equation only if they are also reactions.
+        expected = [] if rule == "none" else ["Ar+ + E => Ar"]
+        assert [R["equation"] for R in output.get("reactions", [])] == expected
+        assert len(output["electron-collisions"]) == len(collisions)
+        assert "equation" not in output["electron-collisions"][0]
+        assert ("equation" in output["electron-collisions"][1]) == (rule != "none")
+        if rule != "all":
+            assert "equation" not in output["electron-collisions"][2]
+            assert output["electron-collisions"][2]["product"] == "Unknown"
+
+    def test_electron_collision_added_after_elastic_power_loss(self):
+        elastic = {"target": "Ar", "kind": "elastic",
+                   "energy-levels": [0.0, 2.0, 6.0],
+                   "cross-sections": [2e-20, 3e-20, 2e-20]}
+        excitation = {"equation": "Ar + E => Ar_excited + E",
+                      "type": "electron-collision-plasma", "kind": "excitation",
+                      "energy-levels": [1.0, 3.0, 6.0],
+                      "cross-sections": [0.0, 1e-20, 2e-20]}
+        gas = self._collision_test_phase([elastic])
+        initial = gas.elastic_power_loss
+        gas.add_reaction(ct.Reaction.from_dict(excitation, gas))
+        reference = self._collision_test_phase([elastic, excitation])
+        assert gas.elastic_power_loss == approx(reference.elastic_power_loss)
+        assert gas.elastic_power_loss != approx(initial)
 
     def test_electron_collision_roundtrip_preserves_collision_only_note(self):
         from ruamel.yaml import YAML

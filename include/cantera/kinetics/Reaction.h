@@ -149,17 +149,13 @@ public:
     }
 
     //! Replace the reaction rate.
-    //!
-    //! Rate replacement is not supported for electron-collision-plasma
-    //! reactions registered with Kinetics, since their rate objects are
-    //! shared with PlasmaPhase.
-    //!
-    //! @throws CanteraError If rate replacement is locked.
-    //!
+    //! @throws CanteraError if rate replacement has been locked using
+    //!     lockRateReplacement().
     void setRate(shared_ptr<ReactionRate> rate);
 
-    //! Prevent replacement of the rate of a registered electron collision.
-    //! This avoids a mismatch between the Kinetics rate evaluator and PlasmaPhase.
+    //! Prevent replacement of the rate of this reaction, for example because
+    //! another object depends on the rate data. Used by PlasmaPhase for
+    //! electron collisions, whose cross sections are used by the EEDF solver.
     //! @since New in %Cantera 4.0.
     void lockRateReplacement() {
         m_rateReplacementLocked = true;
@@ -206,7 +202,7 @@ protected:
     //! Reaction rate used by generic reactions
     shared_ptr<ReactionRate> m_rate;
 
-    //! Once registered in Kinetics, an electron-collision rate cannot be replaced.
+    //! Whether setRate() is disallowed. See lockRateReplacement().
     bool m_rateReplacementLocked = false;
 
     //! Relative efficiencies of third-body species in enhancing the reaction rate

@@ -139,9 +139,9 @@ class ElectronCollisionPlasmaRate;
  * conventional `reactions` YAML section. These reactions are
  * registered with PlasmaPhase when added to Kinetics.
  *
- * Once an electron-collision reaction is registered with Kinetics,
- * its rate object cannot be replaced. Reloading the mechanism is
- * required to change its cross-section data.
+ * Once an electron collision is registered with PlasmaPhase, its rate
+ * object cannot be replaced. Reloading the mechanism is required to
+ * change its cross-section data.
  *
  * @warning  This class is an experimental part of %Cantera and may be
  *           changed or removed without notice.
@@ -866,22 +866,6 @@ public:
 
     //! @}
 
-    //! Number of entries loaded from the root-level `electron-collisions` section.
-    //! @since New in %Cantera 4.0.
-    size_t nInputElectronCollisions() const {
-        return m_inputCollisionHasEquation.size();
-    }
-
-    //! Whether an entry in the root-level `electron-collisions` section
-    //! contains an `equation` field.
-    //!
-    //! An equation makes the entry eligible for registration with Kinetics,
-    //! subject to the phase's reaction selection rules.
-    //! @since New in %Cantera 4.0.
-    bool inputCollisionHasEquation(size_t i) const {
-        return m_inputCollisionHasEquation.at(i);
-    }
-
 protected:
     //! Update the species reference state thermodynamic functions
     /*!
@@ -939,9 +923,6 @@ protected:
 
     //! Electron energy distribution norm
     void normalizeElectronEnergyDistribution();
-
-    //! Update interpolated cross section of a collision
-    bool updateInterpolatedCrossSection(size_t k);
 
     //! Update electron energy distribution difference
     void updateElectronEnergyDistDifference();
@@ -1021,9 +1002,7 @@ protected:
 
     //! Update elastic electron energy loss coefficients
     /*! Used by elasticPowerLoss() and other plasma property calculations that
-        depends on #m_elasticElectronEnergyLossCoefficients. This function calls
-        updateInterpolatedCrossSection() before calling
-        updateElasticElectronEnergyLossCoefficient()
+        depends on #m_elasticElectronEnergyLossCoefficients.
     */
     void updateElasticElectronEnergyLossCoefficients();
 
@@ -1053,14 +1032,17 @@ private:
     //! The collision-target species indices of #m_collisions
     vector<size_t> m_targetSpeciesIndices;
 
-    //! The list of whether the interpolated cross sections is ready
-    vector<bool> m_interp_cs_ready;
+    //! Rates already registered in #m_collisionRates. A rate shared by an
+    //! `electron-collisions` entry and a Kinetics reaction is registered once.
+    set<const ElectronCollisionPlasmaRate*> m_registeredCollisionRates;
 
     //! Set collisions. This function sets the list of collisions and
     //! the list of target species using #addCollision.
     void setCollisions();
 
-    //! Add a collision and record the target species
+    //! Add a collision and record the target species. The rate of the collision
+    //! is locked against replacement, since its data are copied for use by the
+    //! EEDF solver. A collision whose rate is already registered is ignored.
     void addCollision(shared_ptr<Reaction> collision);
 
     //! Saved electron temperature during an equilibrium solve
@@ -1109,9 +1091,6 @@ private:
     //! A function to check that vibrational reservoir species
     //! are not at risk to hinder phase chemistry.
     void checkVibrationalReservoirMoleFractions();
-
-    //! Preserve input entry order and reactive/collision-only status.
-    vector<bool> m_inputCollisionHasEquation;
 };
 
 }
