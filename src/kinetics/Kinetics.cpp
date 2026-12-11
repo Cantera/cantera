@@ -796,12 +796,6 @@ bool Kinetics::addReaction(shared_ptr<Reaction> r, bool resize)
         callback();
     }
 
-    // Directly replacing the rate would leave the Kinetics evaluator and
-    // PlasmaPhase using different collision rates.
-    if (r->rate()->type() == "electron-collision-plasma") {
-        r->lockRateReplacement();
-    }
-
     return true;
 }
 

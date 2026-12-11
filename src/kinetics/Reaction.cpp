@@ -327,8 +327,9 @@ void Reaction::setRate(shared_ptr<ReactionRate> rate)
     }
     if (m_rateReplacementLocked) {
         throw CanteraError("Reaction::setRate",
-            "Replacing the rate of a registered electron-collision-plasma "
-            "reaction is not supported. Update the input and reload the mechanism.");
+            "Replacing the rate of reaction '{}' is not supported, since its rate "
+            "data are used by another object. Update the input and reload the "
+            "mechanism.", equation());
     }
     m_rate = rate;
     for (const auto& [id, callback] : m_setRateCallbacks) {

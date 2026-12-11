@@ -1745,14 +1745,17 @@ class Testlxcat2yaml:
         )
         output_data = load_yaml(output)
 
-        # The original inline effective reaction is preserved.
-        electron_reactions = [
-            reaction for reaction in output_data["reactions"]
-            if reaction.get("type") == "electron-collision-plasma"
-        ]
-        assert len(electron_reactions) == 1
+        # The original inline effective reaction is preserved, and is written with
+        # the other electron collisions since it is also used by the EEDF solver.
+        assert not any(reaction.get("type") == "electron-collision-plasma"
+                       for reaction in output_data["reactions"])
+        effective = [collision for collision in output_data["electron-collisions"]
+                     if collision["kind"] == "effective"]
+        assert len(effective) == 1
+        assert "equation" in effective[0]
 
-        collisions = output_data["electron-collisions"]
+        collisions = [collision for collision in output_data["electron-collisions"]
+                      if collision["kind"] != "effective"]
         assert len(collisions) == 2
         assert {collision["kind"] for collision in collisions} == {
             "ionization", "attachment"

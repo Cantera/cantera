@@ -269,7 +269,9 @@ def _prepare_cross_sections(process: etree.Element, kind: str,
 
 def _enable_electron_reactions(phase_node: MutableMapping[str, object]) -> None:
     """Make reactive electron collisions available without changing other reactions."""
-    selection = phase_node.get("reactions", "none")
+    # A missing rule implies "all" for a phase with a kinetics model
+    default = "all" if "kinetics" in phase_node else "none"
+    selection = phase_node.get("reactions", default)
     if selection in ("all", "declared-species"):
         # KineticsFactory applies these string rules to electron-collisions too.
         return
