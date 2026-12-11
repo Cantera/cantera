@@ -2006,8 +2006,7 @@ species:
         ("0.0 1.0", "1e-20 -2e-20", "non-negative"),
         ("0.0 1.0", "1e-20", "same non-zero length"),
     ])
-    def test_lxcat_11_invalid_cross_sections(self, energy_values, sections,
-                                             message):
+    def test_lxcat_11_invalid_cross_sections(self, energy_values, sections, message):
         xml = ("<lxcat version='1.1'><Database id='test'><Groups><Group>"
                "<Processes><Process type='Effective'>"
                "<Species><Reactant>e</Reactant><Reactant>Ar</Reactant>"
@@ -2039,8 +2038,6 @@ species:
         assert collision["product"] == "Ar^+"
         assert collision["note"] == "Test ionization comment."
         assert "equation" not in collision
-
-
 
     @staticmethod
     def _lxcat11_xml(kind="Excitation", *, target="Ar", products="<Product>E</Product>",

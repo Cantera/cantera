@@ -796,8 +796,7 @@ void EEDFTwoTermApproximation::calculateTotalCrossSection()
     m_totalCrossSectionCenter.assign(m_points, 0.0);
     m_totalCrossSectionEdge.assign(m_points + 1, 0.0);
 
-    vector<bool> hasEffectiveCrossSection(
-        m_phase->nSpecies(), false);
+    vector<bool> hasEffectiveCrossSection(m_phase->nSpecies(), false);
 
     for (size_t k : m_phase->kElastic()) {
         if (m_phase->collisionRate(k)->kind() == "effective") {
@@ -844,27 +843,19 @@ void EEDFTwoTermApproximation::calculateTotalElasticCrossSection()
 
     // Negative reconstructed values are collected first so that diagnostics can be
     // emitted once per target instead to avoid the spam once per energy-grid point.
-    vector<vector<NegativeCrossSectionSample>> negativeSamples(
-        m_phase->nSpecies());
+    vector<vector<NegativeCrossSectionSample>> negativeSamples(m_phase->nSpecies());
 
     for (size_t k : m_phase->kElastic()) {
         auto rate = m_phase->collisionRate(k);
         auto levels = rate->energyLevels();
         auto sections = rate->crossSections();
-
-        const size_t target = m_phase->targetIndex(k);
-        const double massRatio =
-            ElectronMass /
-            (m_phase->molecularWeight(target) / Avogadro);
-
-        const double moleFraction =
-            m_X_targets[m_klocTargets[k]];
+        size_t target = m_phase->targetIndex(k);
+        double massRatio = ElectronMass / (m_phase->molecularWeight(target) / Avogadro);
+        double moleFraction = m_X_targets[m_klocTargets[k]];
 
         for (size_t i = 0; i < m_points; i++) {
-            const double energy = m_gridEdge[i];
-
+            double energy = m_gridEdge[i];
             double elasticCrossSection = interpolateCrossSection(energy, levels, sections);
-
             if (rate->kind() == "effective") {
                 // By definition:
                 //
@@ -878,23 +869,16 @@ void EEDFTwoTermApproximation::calculateTotalElasticCrossSection()
                         continue;
                     }
 
-                    auto inelasticRate =
-                        m_phase->collisionRate(kInelastic);
-
-                    elasticCrossSection -= interpolateCrossSection(
-                        energy,
-                        inelasticRate->energyLevels(),
-                        inelasticRate->crossSections());
+                    auto inelasticRate = m_phase->collisionRate(kInelastic);
+                    elasticCrossSection -= interpolateCrossSection(energy,
+                        inelasticRate->energyLevels(), inelasticRate->crossSections());
                 }
 
                 if (elasticCrossSection < 0.0) {
                     negativeSamples[target].push_back({i, elasticCrossSection});
                 }
             }
-
-            m_sigmaElastic[i] +=
-                2.0 * massRatio * moleFraction *
-                elasticCrossSection;
+            m_sigmaElastic[i] += 2.0 * massRatio * moleFraction * elasticCrossSection;
         }
     }
     // the function already performed its main job, the following is to emit

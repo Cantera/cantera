@@ -267,9 +267,7 @@ void ElectronCollisionPlasmaRate::setParameters(
     m_hasCrossSectionData = true;
 }
 
-void ElectronCollisionPlasmaRate::getParameters(
-    AnyMap& node) const
-{
+void ElectronCollisionPlasmaRate::getParameters(AnyMap& node) const {
     node["type"] = type();
 
     if (!m_hasCrossSectionData) {
@@ -343,9 +341,7 @@ double ElectronCollisionPlasmaRate::evalFromStruct(
         shared_data.energyLevels, shared_data.distribution, 0.0);
 
     // Unit: m3/kmol/s
-    return pow(2.0 * ElectronCharge / ElectronMass, 0.5)
-        * Avogadro * integral;
-
+    return pow(2.0 * ElectronCharge / ElectronMass, 0.5) * Avogadro * integral;
 }
 
 void ElectronCollisionPlasmaRate::modifyRateConstants(
@@ -377,16 +373,12 @@ void ElectronCollisionPlasmaRate::modifyRateConstants(
 
     // Detailed balance gives:
     //
-    // eps * sigma_super(eps)
-    //     = (eps + U) * sigma_exc(eps + U).
+    // eps * sigma_super(eps) = (eps + U) * sigma_exc(eps + U).
     //
     // Integrate (eps + U) * F0(eps) * sigma_exc(eps + U).
     const double integral = integrateRateOnMergedGrid(
-        m_superElasticRateIntegrationEnergy,
-        m_superElasticRateIntegrationCrossSection,
-        shared_data.energyLevels,
-        shared_data.distribution,
-        U);
+        m_superElasticRateIntegrationEnergy, m_superElasticRateIntegrationCrossSection,
+        shared_data.energyLevels, shared_data.distribution, U);
 
     // Unit: m3/kmol/s
     kr = pow(2.0 * ElectronCharge / ElectronMass, 0.5)
@@ -413,8 +405,7 @@ void ElectronCollisionPlasmaRate::setContext(
 void ElectronCollisionPlasmaRate::setReactionContext(
     const Reaction& rxn, const string& electronName)
 {
-    const string routine =
-        "ElectronCollisionPlasmaRate::setReactionContext";
+    const string routine = "ElectronCollisionPlasmaRate::setReactionContext";
 
     if (!m_hasCrossSectionData) {
         throw InputFileError(routine, rxn.input,
@@ -427,7 +418,6 @@ void ElectronCollisionPlasmaRate::setReactionContext(
     }
 
     auto electron = rxn.reactants.find(electronName);
-
     if (electron == rxn.reactants.end() || electron->second != 1.0) {
         throw InputFileError(routine, rxn.input,
             "Electron-collision reactions require exactly one electron reactant.");
@@ -506,11 +496,9 @@ void ElectronCollisionPlasmaRate::setReactionContext(
     }
 }
 
-void ElectronCollisionPlasmaRate::validateCollisionData(
-    const AnyMap& node) const
+void ElectronCollisionPlasmaRate::validateCollisionData(const AnyMap& node) const
 {
     const string routineName = "ElectronCollisionPlasmaRate::validateCollisionData";
-
     static const set<string> validKinds = {
         "effective", "elastic", "excitation", "ionization", "attachment"
     };
@@ -519,8 +507,7 @@ void ElectronCollisionPlasmaRate::validateCollisionData(
     if (!m_kind.empty() && !validKinds.count(m_kind)) {
         throw InputFileError(routineName, node,
             "Unknown electron-collision kind '{}'. Expected one of "
-            "'effective', 'elastic', 'excitation', 'ionization', or "
-            "'attachment'.",
+            "'effective', 'elastic', 'excitation', 'ionization', or 'attachment'.",
             m_kind);
     }
 
@@ -586,7 +573,8 @@ void ElectronCollisionPlasmaRate::enforceThresholdCrossSections()
         return;
     }
 
-    // Remove all data points below the threshold and insert a zero cross section at the threshold itself.
+    // Remove all data points below the threshold and insert a zero cross section at the
+    // threshold itself.
     vector<double> levels{m_threshold};
     vector<double> sections{0.0};
 
@@ -597,7 +585,8 @@ void ElectronCollisionPlasmaRate::enforceThresholdCrossSections()
         }
     }
 
-    // A valid normalized table must contain at least one energy point strictly above the threshold.
+    // A valid normalized table must contain at least one energy point strictly above
+    // the threshold.
     if (levels.size() < 2) {
         throw CanteraError("ElectronCollisionPlasmaRate::enforceThresholdCrossSections",
             "Collision '{}' requires a tabulated energy above its threshold ({} eV).",

@@ -453,7 +453,6 @@ Example:
 ```
 
 (sec-yaml-electron-collision-plasma)=
-
 ### `electron-collision-plasma`
 
 Electron collision plasma reactions involve an electron and a target species
@@ -536,7 +535,6 @@ supported but are not recommanded.
 :::
 
 (sec-yaml-electron-collisions)=
-
 ### `electron-collisions`
 
 The root-level `electron-collisions` section contains tabulated
