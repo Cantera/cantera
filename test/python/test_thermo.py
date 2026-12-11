@@ -1369,6 +1369,7 @@ class TestInterfacePhase2:
                 if j != k:
                     assert abs(dC_dtheta[j]) < 1e-8 * surf.site_density
 
+
 class TestPlasmaPhase:
     @pytest.fixture(scope='function')
     def phase(self):
@@ -1698,7 +1699,6 @@ class TestPlasmaPhase:
         with pytest.raises(ct.CanteraError, match=message):
             ct.Solution("vibrational-relaxation.yaml", phase_name)
 
-
     @staticmethod
     def _collision_test_phase(collisions, *, reactions=None, rule="all",
                               extrapolation=None, eedf=None):
@@ -1746,8 +1746,7 @@ class TestPlasmaPhase:
     def test_electron_collision_only_does_not_create_reactions(self):
         collisions = [
             {"target": "Ar", "kind": "effective", "product": "Ar",
-             "energy-levels": [0.0, 2.0, 6.0],
-             "cross-sections": [2e-20, 3e-20, 2e-20]},
+             "energy-levels": [0.0, 2.0, 6.0], "cross-sections": [2e-20, 3e-20, 2e-20]},
             {"target": "Ar", "kind": "excitation", "product": "Ar*(1eV)",
              "threshold": 1.0, "energy-levels": [1.0, 3.0, 6.0],
              "cross-sections": [0.0, 1e-21, 2e-21]},
@@ -1759,13 +1758,11 @@ class TestPlasmaPhase:
     def test_electron_collision_reactive_and_standalone(self):
         collisions = [
             {"target": "Ar", "kind": "effective", "product": "Ar",
-             "energy-levels": [0.0, 2.0, 6.0],
-             "cross-sections": [2e-20, 3e-20, 2e-20]},
+             "energy-levels": [0.0, 2.0, 6.0], "cross-sections": [2e-20, 3e-20, 2e-20]},
             {"equation": "Ar + E => Ar_excited + E",
              "type": "electron-collision-plasma", "kind": "excitation",
              "product": "Ar*(1eV)", "threshold": 1.0,
-             "energy-levels": [1.0, 3.0, 6.0],
-             "cross-sections": [0.0, 1e-21, 2e-21]},
+             "energy-levels": [1.0, 3.0, 6.0], "cross-sections": [0.0, 1e-21, 2e-21]},
         ]
         gas = self._collision_test_phase(collisions)
         assert gas.n_reactions == 1
@@ -2000,7 +1997,6 @@ class TestPlasmaPhase:
         assert np.all(np.isfinite(f_effective))
         assert np.all(np.isfinite(f_elastic))
         assert f_effective == approx(f_elastic, rel=1e-5, abs=1e-12)
-
 
 
 class TestImport:

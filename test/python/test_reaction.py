@@ -2607,8 +2607,7 @@ class TestElectronCollisionPlasmaReaction(ReactionTests):
         if eedf_values is None:
             eedf_values = [0.9, 0.6, 0.25, 0.005]
         gas.normalize_electron_energy_distribution_enabled = False
-        gas.set_discretized_electron_energy_distribution(
-            eedf_levels, eedf_values)
+        gas.set_discretized_electron_energy_distribution(eedf_levels, eedf_values)
         gas.TPX = 300, ct.one_atm, "O2:0.999999, E:1e-6"
         parameters = {
             "equation": equation, "type": "electron-collision-plasma",
