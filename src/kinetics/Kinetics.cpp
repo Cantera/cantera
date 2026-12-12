@@ -804,8 +804,7 @@ void Kinetics::modifyReaction(size_t i, shared_ptr<Reaction> rNew)
     checkReactionIndex(i);
     shared_ptr<Reaction>& rOld = m_reactions[i];
 
-    if (rOld->rate()->type() == "electron-collision-plasma" ||
-        rNew->rate()->type() == "electron-collision-plasma") {
+    if (rOld->rate()->type() == "electron-collision-plasma") {
         throw CanteraError("Kinetics::modifyReaction",
             "Replacing an electron-collision-plasma reaction is not supported. "
             "Update the input and reload the mechanism.");
