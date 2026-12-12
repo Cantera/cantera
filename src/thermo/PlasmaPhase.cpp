@@ -46,10 +46,6 @@ PlasmaPhase::~PlasmaPhase()
         soln->removeChangedCallback(this);
         soln->kinetics()->removeReactionAddedCallback(this);
     }
-    for (size_t k = 0; k < nCollisions(); k++) {
-        // remove callback
-        m_collisions[k]->removeSetRateCallback(this);
-    }
 }
 
 void PlasmaPhase::initThermo()
@@ -135,6 +131,13 @@ void PlasmaPhase::setSolution(std::weak_ptr<Solution> soln) {
 void PlasmaPhase::getParameters(AnyMap& phaseNode) const
 {
     IdealGasPhase::getParameters(phaseNode);
+
+    // Preserve the phase-wide extrapolation policy in YAML.
+    // The default "none" does not need to be written explicitly.
+    if (m_crossSectionExtrapolationMode != "none") {
+        phaseNode["cross-sections-extrapolation"] = m_crossSectionExtrapolationMode;
+    }
+
     if (!m_vibrationalReservoirSpeciesMapping.empty()) {
         phaseNode["vibrational-reservoir-species-mapping"] =
             m_vibrationalReservoirSpeciesMapping;
@@ -307,6 +310,18 @@ void PlasmaPhase::setElectronEnergyDistributionParameters(const AnyMap& eedf)
 void PlasmaPhase::setParameters(const AnyMap& phaseNode, const AnyMap& rootNode)
 {
     IdealGasPhase::setParameters(phaseNode, rootNode);
+
+    // Read the phase-wide cross-section extrapolation policy.
+    m_crossSectionExtrapolationMode = phaseNode.getString("cross-sections-extrapolation", "none");
+
+    if (m_crossSectionExtrapolationMode != "all" &&
+        m_crossSectionExtrapolationMode != "none" &&
+        m_crossSectionExtrapolationMode != "selected") {
+        throw InputFileError("PlasmaPhase::setParameters", phaseNode,
+            "Invalid 'cross-sections-extrapolation' value '{}'. Expected 'all', 'none', or 'selected'.",
+            m_crossSectionExtrapolationMode);
+    }
+
     if (phaseNode.hasKey("electron-energy-distribution")) {
         const AnyMap eedf = phaseNode["electron-energy-distribution"].as<AnyMap>();
         setElectronEnergyDistributionParameters(eedf);
@@ -319,24 +334,44 @@ void PlasmaPhase::setParameters(const AnyMap& phaseNode, const AnyMap& rootNode)
     }
 
     if (rootNode.hasKey("electron-collisions")) {
+        // Register every collision before the Kinetics object exists.
         for (const auto& item : rootNode["electron-collisions"].asVector<AnyMap>()) {
             auto rate = make_shared<ElectronCollisionPlasmaRate>(item);
-            Composition reactants, products;
-            reactants[item["target"].asString()] = 1;
-            reactants[electronSpeciesName()] = 1;
-            if (item.hasKey("product")) {
-                products[item["product"].asString()] = 1;
+            shared_ptr<Reaction> collision;
+            const bool hasEquation = item.hasKey("equation");
+
+            if (hasEquation) {
+                // Reactive entry: construct an internal reaction. Species validation is
+                // deferred to Kinetics.
+                collision = make_shared<Reaction>(item["equation"].asString(), rate);
+                rate->setReactionContext(*collision, electronSpeciesName());
+
+                // This synthetic object is not added to Kinetics.
+                collision->setValid(false);
             } else {
-                products[item["target"].asString()] = 1;
+                // Collision-only entry: target and kind are mandatory.
+                if (!item.hasKey("target") || !item.hasKey("kind")) {
+                    throw InputFileError("PlasmaPhase::setParameters", item,
+                        "An electron collision without an equation requires "
+                        "both 'target' and 'kind'.");
+                }
+
+                Composition reactants, products;
+                reactants[rate->target()] = 1.0;
+                reactants[electronSpeciesName()] = 1.0;
+
+                // The product may be an excited-state label that is not declared as a phase species.
+                products[rate->product().empty() ? rate->target() : rate->product()] = 1.0;
+
+                if (rate->kind() != "attachment") {
+                    products[electronSpeciesName()] = (rate->kind() == "ionization") ? 2.0 : 1.0;
+                }
+
+                collision = make_shared<Reaction>(reactants, products, rate);
+                collision->setValid(false);
             }
-            products[electronSpeciesName()] = 1;
-            if (rate->kind() == "ionization") {
-                products[electronSpeciesName()] += 1;
-            } else if (rate->kind() == "attachment") {
-                products[electronSpeciesName()] -= 1;
-            }
-            auto R = make_shared<Reaction>(reactants, products, rate);
-            addCollision(R);
+
+            addCollision(collision);
         }
     }
 }
@@ -359,6 +394,10 @@ void PlasmaPhase::updateElectronEnergyDistribution()
             m_electronEnergyDist = asVectorXd(m_eedfSolver->getEEDFEdge());
             m_nPoints = m_electronEnergyLevels.size();
             electronEnergyLevelChanged();
+
+            // Keep the electron temperature consistent with the EEDF returned by
+            // the Boltzmann solver.
+            updateElectronTemperatureFromEnergyDist();
         } else {
             throw CanteraError("PlasmaPhase::updateElectronEnergyDistribution",
                 "Call to calculateDistributionFunction failed.");
@@ -552,19 +591,14 @@ void PlasmaPhase::setCollisions()
             return;
         }
 
-        // add collision from the initial list of reactions. Only add reactions we
-        // haven't seen before
-        set<Reaction*> existing;
-        for (auto& R : m_collisions) {
-            existing.insert(R.get());
-        }
+        // Add collisions from the initial list of reactions. Collisions already
+        // registered from the `electron-collisions` section are skipped by
+        // addCollision.
         for (size_t i = 0; i < kin->nReactions(); i++) {
             shared_ptr<Reaction> R = kin->reaction(i);
-            if (R->rate()->type() != "electron-collision-plasma"
-                || existing.count(R.get())) {
-                continue;
+            if (R->rate()->type() == "electron-collision-plasma") {
+                addCollision(R);
             }
-            addCollision(R);
         }
 
         // Register callback when reaction is added later.
@@ -578,79 +612,117 @@ void PlasmaPhase::setCollisions()
     }
 }
 
+
 void PlasmaPhase::addCollision(shared_ptr<Reaction> collision)
 {
-    size_t i = nCollisions();
+    auto rate = std::dynamic_pointer_cast<ElectronCollisionPlasmaRate>(
+        collision->rate());
 
-    // setup callback to signal updating the cross-section-related
-    // parameters
-    collision->registerSetRateCallback(this, [this, i, collision]() {
-        m_interp_cs_ready[i] = false;
-        m_collisionRates[i] =
-            std::dynamic_pointer_cast<ElectronCollisionPlasmaRate>(collision->rate());
-    });
+    if (!rate) {
+        throw CanteraError("PlasmaPhase::addCollision",
+            "Reaction '{}' does not contain an ElectronCollisionPlasmaRate.",
+            collision->equation());
+    }
 
-    // Identify target species for electron-collision reactions
+    if (!rate->hasCrossSectionData()) {
+        throw CanteraError("PlasmaPhase::addCollision",
+            "Electron collision '{}' has no tabulated cross-section data.",
+            collision->equation());
+    }
+
+    // A reactive entry in `electron-collisions` is registered first with a
+    // synthetic Reaction. When Kinetics later adds its own Reaction sharing the
+    // same rate object, only the lock (see below) needs to be applied.
+    if (m_registeredCollisionRates.count(rate.get())) {
+        collision->lockRateReplacement();
+        return;
+    }
+
+    // Apply the phase-wide policy to this collision.
+    bool extrapolate = m_crossSectionExtrapolationMode == "all" ||
+        (m_crossSectionExtrapolationMode == "selected" &&
+         rate->extrapolateCrossSectionsRequested());
+
+    rate->setCrossSectionExtrapolation(extrapolate);
+
+    // Identify the target species from the reaction's reactants.
+    // The electron species is excluded from the target search.
     string target;
-    for (const auto& [name, _] : collision->reactants) {
-        // Reactants are expected to be electrons and the target species
+    for (const auto& [name, coefficient] : collision->reactants) {
         if (name != electronSpeciesName()) {
-            m_targetSpeciesIndices.emplace_back(speciesIndex(name, true));
             target = name;
             break;
         }
     }
+
     if (target.empty()) {
-        throw CanteraError("PlasmaPhase::addCollision", "Error identifying target for"
-            " collision with equation '{}'", collision->equation());
+        throw CanteraError("PlasmaPhase::addCollision",
+            "Error identifying target for collision with equation '{}'.",
+            collision->equation());
     }
 
-    m_collisions.emplace_back(collision);
-    m_collisionRates.emplace_back(
-        std::dynamic_pointer_cast<ElectronCollisionPlasmaRate>(collision->rate()));
-    m_interp_cs_ready.emplace_back(false);
+    // Determine the collision category before modifying the
+    // internal state of PlasmaPhase.
+    string kind = rate->kind();
 
-    // resize parameters
-    m_elasticElectronEnergyLossCoefficients.resize(nCollisions());
-    updateInterpolatedCrossSection(i);
-
-    // Set up data used by Boltzmann solver
-    auto& rate = *m_collisionRates.back();
-    string kind = m_collisionRates.back()->kind();
-
-    if ((kind == "effective" || kind == "elastic")) {
-        for (size_t k = 0; k < m_collisions.size() - 1; k++) {
+    // Only one effective or elastic cross section is normally allowed for a given
+    // target, unless explicitly marked as a duplicate.
+    if (kind == "effective" || kind == "elastic") {
+        for (size_t k = 0; k < m_collisions.size(); k++) {
             if (m_collisions[k]->reactants == collision->reactants &&
                 (m_collisionRates[k]->kind() == "elastic" ||
-                 m_collisionRates[k]->kind() == "effective") && !collision->duplicate)
-            {
-                throw CanteraError("PlasmaPhase::addCollision", "Phase already contains"
-                    " an effective/elastic cross section for '{}'.", target);
+                 m_collisionRates[k]->kind() == "effective") &&
+                !collision->duplicate) {
+                throw CanteraError("PlasmaPhase::addCollision",
+                    "Phase already contains an effective/elastic cross section for '{}'.", target);
             }
         }
+    }
+
+    // Resolve the target species index before modifying the collision vectors.
+    size_t targetIndex = speciesIndex(target, true);
+
+    // Index of the new collision in PlasmaPhase.
+    size_t i = nCollisions();
+
+    // Register the collision and its associated rate object.
+    m_targetSpeciesIndices.emplace_back(targetIndex);
+    m_collisions.emplace_back(collision);
+    m_collisionRates.emplace_back(rate);
+    m_registeredCollisionRates.insert(rate.get());
+
+    // The cross-section data must not change after this point, since they are
+    // copied for use by the EEDF solver.
+    collision->lockRateReplacement();
+
+    // Resize the elastic energy-loss coefficient storage and
+    // initialize the interpolated cross section for this collision.
+    m_elasticElectronEnergyLossCoefficients.resize(nCollisions());
+    rate->updateInterpolatedCrossSection(asSpan(m_electronEnergyLevels));
+    // Force the elastic energy-loss coefficients to be recomputed
+    invalidateCache();
+
+    // Register the collision with the appropriate category used
+    // by the two-term Boltzmann solver.
+    if (kind == "effective" || kind == "elastic") {
         m_kElastic.push_back(i);
     } else {
         m_kInelastic.push_back(i);
     }
 
-    auto levels = rate.energyLevels();
+    // Store the active cross-section table used by the EEDF solver,
+    // including threshold normalization and optional extrapolation.
+    auto levels = rate->energyLevels();
     m_energyLevels.emplace_back(levels.begin(), levels.end());
-    auto sections = rate.crossSections();
+
+    auto sections = rate->crossSections();
     m_crossSections.emplace_back(sections.begin(), sections.end());
+
+    // Invalidate the EEDF solver grid cache once, after all
+    // collision data have been registered.
     m_eedfSolver->setGridCache();
 }
 
-bool PlasmaPhase::updateInterpolatedCrossSection(size_t i)
-{
-    if (m_interp_cs_ready[i]) {
-        return false;
-    }
-    vector<double> levels(m_nPoints);
-    Eigen::Map<Eigen::ArrayXd>(levels.data(), m_nPoints) = m_electronEnergyLevels;
-    m_collisionRates[i]->updateInterpolatedCrossSection(levels);
-    m_interp_cs_ready[i] = true;
-    return true;
-}
 
 void PlasmaPhase::updateElectronEnergyDistDifference()
 {
@@ -687,22 +759,9 @@ void PlasmaPhase::updateElasticElectronEnergyLossCoefficients()
     // combine the distribution and energy level number
     int stateNum = m_distNum + m_levelNum;
 
-    vector<bool> interpChanged(m_collisions.size());
-    for (size_t i = 0; i < m_collisions.size(); i++) {
-        interpChanged[i] = updateInterpolatedCrossSection(i);
-    }
-
-    if (last_stateNum.validate(temperature(), stateNum)) {
-        // check each cross section, and only update coefficients that
-        // the interpolated cross sections change
-        for (size_t i = 0; i < m_collisions.size(); i++) {
-            if (interpChanged[i]) {
-                updateElasticElectronEnergyLossCoefficient(i);
-            }
-        }
-    } else {
-        // update every coefficient if distribution, temperature,
-        // or energy levels change.
+    if (!last_stateNum.validate(temperature(), stateNum)) {
+        // Update every coefficient if the distribution, temperature, energy
+        // levels, or set of collisions change. Cross-section data are immutable.
         for (size_t i = 0; i < m_collisions.size(); i++) {
             updateElasticElectronEnergyLossCoefficient(i);
         }
@@ -743,10 +802,27 @@ double PlasmaPhase::elasticPowerLoss()
     updateElasticElectronEnergyLossCoefficients();
     // The elastic power loss includes the contributions from inelastic
     // collisions (inelastic recoil effects).
+
+    vector<bool> hasEffectiveCrossSection(nSpecies(), false);
+
+    for (size_t k : m_kElastic) {
+        if (m_collisionRates[k]->kind() == "effective") {
+            hasEffectiveCrossSection[m_targetSpeciesIndices[k]] = true;
+        }
+    }
+
     double rate = 0.0;
     for (size_t i = 0; i < nCollisions(); i++) {
-        rate += concentration(m_targetSpeciesIndices[i]) *
-                m_elasticElectronEnergyLossCoefficients[i];
+        const size_t target = m_targetSpeciesIndices[i];
+        const string& kind = m_collisionRates[i]->kind();
+
+        // The effective cross section already contains all momentum-transfer
+        // contributions for this target.
+        if (hasEffectiveCrossSection[target] && kind != "effective") {
+            continue;
+        }
+
+        rate += concentration(target) * m_elasticElectronEnergyLossCoefficients[i];
     }
     const double q_elastic = Avogadro * Avogadro * ElectronCharge *
                 concentration(m_electronSpeciesIndex) * rate;

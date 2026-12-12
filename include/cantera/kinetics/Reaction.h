@@ -148,8 +148,18 @@ public:
         return m_rate;
     }
 
-    //! Set reaction rate pointer
+    //! Replace the reaction rate.
+    //! @throws CanteraError if rate replacement has been locked using
+    //!     lockRateReplacement().
     void setRate(shared_ptr<ReactionRate> rate);
+
+    //! Prevent replacement of the rate of this reaction, for example because
+    //! another object depends on the rate data. Used by PlasmaPhase for
+    //! electron collisions, whose cross sections are used by the EEDF solver.
+    //! @since New in %Cantera 4.0.
+    void lockRateReplacement() {
+        m_rateReplacementLocked = true;
+    }
 
     //! Get pointer to third-body handler
     shared_ptr<ThirdBody> thirdBody() {
@@ -191,6 +201,9 @@ protected:
 
     //! Reaction rate used by generic reactions
     shared_ptr<ReactionRate> m_rate;
+
+    //! Whether setRate() is disallowed. See lockRateReplacement().
+    bool m_rateReplacementLocked = false;
 
     //! Relative efficiencies of third-body species in enhancing the reaction rate
     //! (if applicable)

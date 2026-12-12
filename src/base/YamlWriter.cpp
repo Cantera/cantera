@@ -6,9 +6,11 @@
 #include "cantera/base/Solution.h"
 #include "cantera/base/stringUtils.h"
 #include "cantera/thermo/ThermoPhase.h"
+#include "cantera/thermo/PlasmaPhase.h"
 #include "cantera/thermo/Species.h"
 #include "cantera/kinetics/Kinetics.h"
 #include "cantera/kinetics/Reaction.h"
+#include "cantera/kinetics/ElectronCollisionPlasmaRate.h"
 #include "cantera/transport/Transport.h"
 
 #include <fstream>
@@ -143,8 +145,23 @@ string YamlWriter::toYamlString() const
     }
     output["species"] = speciesDefs;
 
+    // Electron collisions of a plasma phase that are also reactions in its Kinetics
+    // object are written in the 'electron-collisions' section rather than in
+    // 'reactions', keeping the cross section dataset together.
+    // key: phase name; value: rates of the phase's registered collisions
+    map<string, set<const ReactionRate*>> collisionRates;
+    for (const auto& phase : m_phases) {
+        if (auto plasma = std::dynamic_pointer_cast<PlasmaPhase>(phase->thermo())) {
+            auto& rates = collisionRates[phase->name()];
+            for (size_t i = 0; i < plasma->nCollisions(); i++) {
+                rates.insert(plasma->collisionRate(i).get());
+            }
+        }
+    }
+
     // build reaction definitions for all phases
     map<string, vector<AnyMap>> allReactions;
+    set<string> phasesWithSharedCollisions;
     for (const auto& phase : m_phases) {
         const auto kin = phase->kinetics();
         if (!kin || !kin->nReactions()) {
@@ -152,11 +169,18 @@ string YamlWriter::toYamlString() const
         }
         // Update duplicate reaction labels in case of a dynamically-built mechanism
         kin->checkDuplicates(false, true);
+        const auto& sharedRates = collisionRates[phase->name()];
         vector<AnyMap> reactions;
         for (size_t i = 0; i < kin->nReactions(); i++) {
+            if (sharedRates.count(kin->reaction(i)->rate().get())) {
+                phasesWithSharedCollisions.insert(phase->name());
+                continue;
+            }
             reactions.push_back(kin->reaction(i)->parameters(!m_skip_user_defined));
         }
-        allReactions[phase->name()] = std::move(reactions);
+        if (!reactions.empty()) {
+            allReactions[phase->name()] = std::move(reactions);
+        }
     }
 
     // Figure out which phase definitions have identical sets of reactions,
@@ -167,9 +191,8 @@ string YamlWriter::toYamlString() const
     map<string, vector<string>> phaseGroups;
 
     for (const auto& phase : m_phases) {
-        const auto kin = phase->kinetics();
         string name = phase->name();
-        if (!kin || !kin->nReactions()) {
+        if (!allReactions.count(name)) {
             continue;
         }
         bool match = false;
@@ -187,8 +210,12 @@ string YamlWriter::toYamlString() const
     }
 
     // Generate the reactions section(s) in the output file
+    set<string> phasesWithReactions;
     if (phaseGroups.size() == 1) {
         output["reactions"] = std::move(allReactions[phaseGroups.begin()->first]);
+        for (auto& name : phaseGroups.begin()->second) {
+            phasesWithReactions.insert(name);
+        }
     } else {
         for (const auto& [canonicalPhase, dependentPhases] : phaseGroups) {
             string groupName;
@@ -201,8 +228,86 @@ string YamlWriter::toYamlString() const
             for (auto& name : dependentPhases) {
                 AnyMap& phaseDef = output["phases"].getMapWhere("name", name);
                 phaseDef["reactions"] = vector<string>{groupName};
+                phasesWithReactions.insert(name);
             }
         }
+    }
+
+    // Make sure plasma phases load their reactions from 'electron-collisions'. The
+    // default (no 'reactions' key) already includes that section.
+    for (const auto& name : phasesWithSharedCollisions) {
+        AnyMap& phaseDef = output["phases"].getMapWhere("name", name);
+        if (phaseDef.hasKey("reactions")) {
+            auto sections = phaseDef["reactions"].asVector<string>();
+            sections.push_back("electron-collisions");
+            phaseDef["reactions"] = std::move(sections);
+        } else if (!phasesWithReactions.count(name) && output.hasKey("reactions")) {
+            // The default would add reactions belonging to another phase
+            phaseDef["reactions"] = vector<string>{"electron-collisions"};
+        }
+    }
+
+    // Build electron-collision definitions used by plasma phases
+    vector<AnyMap> electronCollisionDefs;
+    bool haveElectronCollisionDefs = false;
+
+    for (const auto& phase : m_phases) {
+        auto plasma = std::dynamic_pointer_cast<PlasmaPhase>(phase->thermo());
+        if (!plasma) {
+            continue;
+        }
+
+        // Collisions that are part of Kinetics are written as reactions. The rest
+        // are needed only by the EEDF solver, and are written in collision-only form
+        // so they never become reactions on reload.
+        map<const ReactionRate*, size_t> kineticsIndex;
+        if (const auto kin = phase->kinetics()) {
+            for (size_t i = 0; i < kin->nReactions(); i++) {
+                kineticsIndex[kin->reaction(i)->rate().get()] = i;
+            }
+        }
+
+        vector<AnyMap> phaseCollisions;
+        for (size_t i = 0; i < plasma->nCollisions(); i++) {
+            auto rate = plasma->collisionRate(i);
+            if (kineticsIndex.count(rate.get())) {
+                size_t k = kineticsIndex[rate.get()];
+                phaseCollisions.push_back(
+                    phase->kinetics()->reaction(k)->parameters(!m_skip_user_defined));
+                continue;
+            }
+            AnyMap collisionDef;
+            rate->getParameters(collisionDef);
+            collisionDef.exclude("type");
+            collisionDef["target"] = rate->target();
+            if (!collisionDef.hasKey("product")) {
+                // Keep the product of an entry originally defined by an equation
+                vector<string> products;
+                for (const auto& [name, stoich] : plasma->collision(i)->products) {
+                    if (name != plasma->electronSpeciesName()) {
+                        products.push_back(name);
+                    }
+                }
+                if (products.size() == 1) {
+                    collisionDef["product"] = products[0];
+                }
+            }
+            phaseCollisions.push_back(std::move(collisionDef));
+        }
+
+        if (!haveElectronCollisionDefs) {
+            electronCollisionDefs = std::move(phaseCollisions);
+            haveElectronCollisionDefs = true;
+        } else if (electronCollisionDefs != phaseCollisions) {
+            // All plasma phases must use the same root collision dataset.
+            throw CanteraError("YamlWriter::toYamlString",
+                "Plasma phases with different electron-collision datasets "
+                "cannot be serialized into one YAML section.");
+        }
+    }
+
+    if (!electronCollisionDefs.empty()) {
+        output["electron-collisions"] = std::move(electronCollisionDefs);
     }
 
     output.setMetadata("precision", AnyValue(m_float_precision));
