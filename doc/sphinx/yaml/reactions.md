@@ -531,7 +531,7 @@ where it can provide just the same both kinetic reaction data and EEDF collision
 Electron-collision reactions can now be defined directly in the root-level
 `electron-collisions` section, alongside collision-only processes. Direct
 cross-section definitions in the conventional `reactions` section remain
-supported but are not recommanded.
+supported but are not recommended.
 :::
 
 (sec-yaml-electron-collisions)=
