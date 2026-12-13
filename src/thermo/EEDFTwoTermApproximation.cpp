@@ -13,9 +13,7 @@
 #include "cantera/numerics/funcs.h"
 #include "cantera/thermo/PlasmaPhase.h"
 #include "cantera/kinetics/ElectronCollisionPlasmaRate.h"
-#include <iomanip>
 #include <numbers>
-#include <sstream>
 
 namespace Cantera
 {
@@ -910,8 +908,7 @@ void EEDFTwoTermApproximation::calculateTotalElasticCrossSection()
             }
         }
 
-        std::ostringstream details;
-        details << std::setprecision(8);
+        fmt::memory_buffer details;
 
         size_t first = 0;
         size_t regionCount = 0;
@@ -932,7 +929,7 @@ void EEDFTwoTermApproximation::calculateTotalElasticCrossSection()
             }
 
             if (regionCount > 0) {
-                details << "; ";
+                fmt_append(details, "; ");
             }
 
             const size_t firstIndex = uniqueSamples[first].gridIndex;
@@ -941,17 +938,16 @@ void EEDFTwoTermApproximation::calculateTotalElasticCrossSection()
 
             if (first == last) {
                 // A single isolated negative grid point.
-                details << "point " << m_gridEdge[firstIndex] << " eV"
-                        << " (sigma_el = " << uniqueSamples[first].value
-                        << " m^2)";
+                fmt_append(details, "point {:.8g} eV (sigma_el = {:.8g} m^2)",
+                    m_gridEdge[firstIndex], uniqueSamples[first].value);
             } else {
                 // Two or more consecutive negative points.
-                details << "interval [" << m_gridEdge[firstIndex] << ", "
-                        << m_gridEdge[lastIndex] << "] eV"
-                        << " (" << last - first + 1
-                        << " grid points; minimum sigma_el = "
-                        << uniqueSamples[minimum].value
-                        << " m^2 at " << m_gridEdge[minimumIndex] << " eV)";
+                fmt_append(details,
+                    "interval [{:.8g}, {:.8g}] eV "
+                    "({} grid points; minimum sigma_el = {:.8g} m^2 at {:.8g} eV)",
+                    m_gridEdge[firstIndex], m_gridEdge[lastIndex],
+                    last - first + 1, uniqueSamples[minimum].value,
+                    m_gridEdge[minimumIndex]);
             }
 
             regionCount++;
@@ -964,7 +960,7 @@ void EEDFTwoTermApproximation::calculateTotalElasticCrossSection()
             "The effective cross section is smaller than the sum of the inelastic "
             "cross sections over these energies; the input data are inconsistent "
             "with the LXCat definition of an effective cross section.",
-            m_phase->speciesName(target), details.str());
+            m_phase->speciesName(target), to_string(details));
         m_negativeElasticCrossSectionWarningsIssued[target] = true;
     }
 }
