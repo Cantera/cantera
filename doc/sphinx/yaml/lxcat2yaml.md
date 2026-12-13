@@ -3,8 +3,18 @@
 # LXCat to YAML conversion
 
 The `lxcat2yaml` utility converts electron-collision cross-section data from
-LXCat XML files to Cantera's YAML format. Both the legacy LXCat XML format and
-LXCat XML version 1.1 are supported.
+[LXCat](https://lxcat.net/) {cite:p}`pancheshnyi2012` XML files to Cantera's
+YAML format.
+
+Two XML formats are supported:
+
+- The ZCross XML format {cite:p}`renda2019`, made available through the
+  LXCat staging area as documented in {cite:t}`carbone2021`.
+  These files use a `zcross` root element.
+- LXCat XML version 1.1, identified by an `lxcat` root element with a
+  `version="1.1"` attribute.
+
+The converter supports tabulated integral electron-collision cross sections.
 
 The converter writes collision data in the root-level `electron-collisions`
 section. Each entry includes the collision kind and tabulated cross sections:
@@ -23,6 +33,10 @@ label independently of any species mapping. When no heavy product is specified,
 `product: none` is written as a literal string (not YAML `null`). If a process
 contains several heavy products, their LXCat labels are joined with ` + `.
 Cross-section-specific XML comments are copied to the optional `note` field.
+
+For a detailed description of the generated YAML format, see
+{ref}`sec-yaml-electron-collisions` and
+{ref}`sec-yaml-electron-collision-plasma`.
 
 :::{versionchanged} 4.0
 Converted cross sections are written directly in the root-level
@@ -53,9 +67,9 @@ python -m cantera.lxcat2yaml \
 If `--output` is omitted, the input filename extension is replaced with
 `.yaml`.
 
-**Without `--insert`, all converted processes are collision-only entries.**
-No `reactions` section or reaction equations are generated, even if the LXCat
-file provides product species. For example:
+In standalone conversion mode, all converted processes are written as
+collision-only entries. No `reactions` section or reaction equations are
+generated, even if the LXCat file provides product species. For example:
 
 ```yaml
 electron-collisions:
@@ -74,15 +88,19 @@ electron-collisions:
 ```
 
 The generated `electron-collisions` section can be used in a plasma
-mechanism independently of chemical reactions.
+mechanism independently of chemical reactions. For example, a plasma
+phase with `reactions: none` can still use these cross sections to
+calculate the EEDF.
 
-For example, a plasma phase with `reactions: none` can still use
-these cross sections to calculate the EEDF. To include reactive
-entries in chemical kinetics, the phase must use a kinetics model
-and select the corresponding reaction entries.
+A mechanism may also be supplied using `--mech`, optionally with `--phase`,
+to restrict standalone conversion to collisions whose target species are
+present in the selected phase. The resulting YAML file still contains only
+the `electron-collisions` section.
 
 ## Inserting data into a mechanism
 
+To include reactive entries in chemical kinetics, the phase must use a
+kinetics model and select the corresponding reaction entries.
 Use `--insert` to add the converted collision data to an existing Cantera
 mechanism:
 
@@ -140,6 +158,13 @@ Cantera phase. Other phases from the original mechanism are not guaranteed to
 be included in the output file.
 :::
 
+:::{note}
+The converter does not create missing species or infer their thermodynamic
+properties. Users are responsible for providing the species definitions
+required for kinetic reactions and for selecting a physically consistent
+set of collision data.
+:::
+
 ## Mapping LXCat products to mechanism species
 
 LXCat product labels may differ from the species names used in a Cantera
@@ -181,9 +206,11 @@ normal threshold-inference rules.
 
 For **excitation and ionization**, an explicit threshold causes points at or
 below the threshold to be replaced by a point with zero cross section at the
-threshold; higher-energy points are preserved. For **elastic, effective, and
-attachment** collisions, the tabulated cross sections are retained without
-this threshold normalization.
+threshold; higher-energy points are preserved. At least one tabulated energy
+must be strictly above the threshold.
+
+For **elastic, effective, and attachment** collisions, the tabulated cross
+sections are retained without this threshold normalization.
 
 A cross-section table containing only one point can be extended to two
 points: for elastic, effective, and attachment processes, a point at 0 eV
@@ -203,6 +230,18 @@ such as `Ar^+` and `O^-`, are normalized for reaction generation. The `product` 
 spelling (for example, `Ar^+`), while an equation uses the Cantera species name
 (for example, `Ar+`). Product names still need to match the species in the
 selected phase, possibly through a mapping.
+
+## Data provenance and references
+
+The converter preserves the original LXCat heavy-product labels and
+process-specific comments in the generated collision entries.
+
+However, the generated YAML file does not preserve all database-level
+metadata and bibliographic references from the original XML file.
+
+Users should retain the original LXCat data files and cite the relevant
+database contributors and publications according to the
+[LXCat referencing guidelines](https://lxcat.net/).
 
 ## Command-line options
 

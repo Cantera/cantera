@@ -127,7 +127,7 @@ class ElectronCollisionPlasmaRate;
  * Entries without an `equation` field define collision processes
  * only and are not registered with Kinetics. Their `product` field
  * may refer to an excited state that is not a declared phase species
- * and has the solde purpose of documentation. The note field is also
+ * and has the sole purpose of documentation. The note field is also
  * used only for bookkeeping.
  *
  * Entries with an `equation` field may also be registered as
@@ -463,7 +463,7 @@ public:
     * @param eedf  Mapping using the same keys as the YAML
     *              `electron-energy-distribution` entry.
     *
-    * //! @since New in %Cantera 4.0.
+    * @since New in %Cantera 4.0.
     */
     void setElectronEnergyDistributionParameters(const AnyMap& eedf);
 
