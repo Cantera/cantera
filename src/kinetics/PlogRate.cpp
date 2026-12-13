@@ -32,8 +32,8 @@ void PlogData::perturbPressure(double deltaP)
         throw CanteraError("PlogData::perturbPressure",
             "Cannot apply another perturbation as state is already perturbed.");
     }
-    m_pressure_buf = pressure;
     update(temperature, pressure * (1. + deltaP));
+    m_pressure_buf = pressure;
 }
 
 void PlogData::restore()

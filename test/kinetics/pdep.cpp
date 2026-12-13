@@ -1,5 +1,6 @@
 #include "gtest/gtest.h"
 #include "cantera/kinetics/Kinetics.h"
+#include "cantera/kinetics/Reaction.h"
 #include "cantera/thermo/ThermoPhase.h"
 #include "cantera/base/Solution.h"
 #include "cantera/base/global.h"
@@ -217,6 +218,18 @@ TEST_F(PdepTest, ChebyshevEdgeCases)
     set_TP(2000.0, 101325);
     soln_->kinetics()->getFwdRateConstants(kf);
     EXPECT_NEAR(3.354054351e+07, kf[4], 1e-1);
+}
+
+TEST_F(PdepTest, PlogInvalidPressure)
+{
+    // Previously a segfault in release builds
+    auto rate = soln_->kinetics()->reaction(0)->rate();
+    double kRef = rate->eval(900.0, 101325.0);
+    double inf = std::numeric_limits<double>::infinity();
+    for (double P : {-1000.0, 0.0, inf, std::nan("")}) {
+        EXPECT_THROW(rate->eval(900.0, P), CanteraError) << "P = " << P;
+    }
+    EXPECT_DOUBLE_EQ(rate->eval(900.0, 101325.0), kRef);
 }
 
 } // namespace Cantera
