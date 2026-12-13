@@ -2600,7 +2600,7 @@ class TestElectronCollisionPlasmaReaction(ReactionTests):
         if extrapolation is not None:
             phase_def = phase_def.replace(
                 "      reactions: none",
-                f"      reactions: none\n      cross-sections-extrapolation: {extrapolation}")
+                f"      reactions: none\n      cross-section-extrapolation: {extrapolation}")
         gas = ct.Solution(yaml=phase_def)
         if eedf_levels is None:
             eedf_levels = [0.0, 1.0, 3.0, 6.0]
