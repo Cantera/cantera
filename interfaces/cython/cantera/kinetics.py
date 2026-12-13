@@ -1045,8 +1045,9 @@ class InterfaceKinetics(Kinetics):
         self._setup_phase_indices()
 
     def _setup_phase_indices(self):
-        self._phase_indices = {}
-        for name, phase in list(self.adjacent.items()) + [(self.name, self)]:
+        # Exclude `self` as a key to avoid a reference cycle; see `phase_index`
+        self._phase_indices = {self.name: 0, 0: 0}
+        for name, phase in self.adjacent.items():
             i = self.kinetics.phaseIndex(stringify(name), True)
             self._phase_indices[phase] = i
             self._phase_indices[name] = i
@@ -1074,6 +1075,8 @@ class InterfaceKinetics(Kinetics):
         Get the index of the phase ``phase``, where ``phase`` may specified using
         the phase object, the name, or the index itself.
         """
+        if phase is self:
+            return 0  # The interface is always the first phase
         return self._phase_indices[phase]
 
     def _phase_slice(self, phase: _ThermoPhase | str | int) -> slice:
