@@ -811,15 +811,6 @@ consistent.
 ```{versionadded} 3.1
 ```
 
-:::{versionchanged} 4.0
-The root-level `electron-collisions` section can now contain both
-collision-only processes and electron-collision kinetic reactions,
-with cross-section data stored directly in each entry.
-
-Electron-collision reactions defined in the conventional `reactions`
-section remain supported.
-:::
-
 :::{admonition} YAML Usage
 :class: tip
 

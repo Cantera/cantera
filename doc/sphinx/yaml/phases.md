@@ -880,11 +880,8 @@ Additional fields:
 
   where $E_0$ is the last tabulated energy. Additional points are
   generated until the extended table reaches beyond 10 keV. It is
-  then help constant beyond this range.
-
-  A table ending with zero cross section is not extended. Outside
-  the final tabulated or generated point, the cross section is
-  held constant.
+  then held constant beyond this range. A table ending with zero
+  cross section is not extended.
 
   For example, to enable extrapolation only for selected collisions:
 

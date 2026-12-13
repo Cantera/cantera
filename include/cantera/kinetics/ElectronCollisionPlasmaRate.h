@@ -94,12 +94,6 @@ protected:
  * where @f$ U @f$ is the collision threshold energy [eV], as returned
  * by #threshold().
  *
- * Electron collision cross sections may be specified either as kinetic
- * reactions or as simple collision entries, and are in any case located
- * in the root-level `electron-collisions` section.
- * Entries without an equation contribute to the plasma collision model
- * without being registered as kinetic reactions.
- *
  * Reaction rate coefficients are integrated over a merged energy grid
  * containing the EEDF grid points and all cross-section breakpoints
  * within the EEDF domain. Piecewise-linear interpolation makes the
@@ -107,6 +101,13 @@ protected:
  *
  * Cross sections are held constant outside their tabulated range,
  * unless the phase enables the optional high-energy extrapolation.
+ *
+ * Format-wise, electron collision cross sections may be specified
+ * in the YAML file either as kinetic reactions or as simple collision
+ * entries, and should in any case be located in the root-level
+ * `electron-collisions` section.
+ * Entries without an equation contribute to the plasma collision model
+ * without being registered as kinetic reactions.
  *
  * @ingroup otherRateGroup
  * @since New in %Cantera 3.1.
