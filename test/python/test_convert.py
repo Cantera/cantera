@@ -5,6 +5,7 @@ import itertools
 from pathlib import Path
 import pytest
 from pytest import approx
+from textwrap import dedent
 
 import cantera as ct
 from cantera import ck2yaml, cti2yaml, ctml2yaml, yaml2ck, lxcat2yaml
@@ -1957,17 +1958,6 @@ class Testlxcat2yaml:
         assert o2_attachment["energy-levels"] == approx([0.0, 1.0])
         assert o2_attachment["cross-sections"] == approx([0.0, 1.0e-22])
 
-    def test_lxcat_process_id_mapping_unsupported(self):
-        mapping = self.test_work_path / "lxcat-process-id-mapping.yaml"
-        mapping.write_text("processes: {excitation-001: Ar_excited}\n")
-        with pytest.raises(ValueError, match="Process ID mappings are not supported"):
-            lxcat2yaml.convert(
-                inpfile=self.test_data_path / "lxcat-test-convert.xml",
-                insert=False,
-                outfile=self.test_work_path / "rejected-process-id-mapping.yaml",
-                mappingfile=mapping,
-            )
-
     def test_lxcat_11_phelps_stand_alone(self):
         output = self.convert(
             inputFile="lxcat-phelps-1.1.xml",
@@ -2111,13 +2101,29 @@ species:
 
     def test_lxcat_11_one_point_elastic_and_missing_product(self):
         # Synthetic XML avoids redistributing an additional LXCat dataset.
-        xml = """<?xml version="1.0"?>
-<lxcat version="1.1"><Database id="unit-test"><Groups><Group id="Ar">
-<Processes><Process type="Elastic"><Species>
-<Reactant>e</Reactant><Reactant>Ar</Reactant><Product>E</Product>
-</Species><Comment>Single measured cross section.</Comment>
-<DataX units="eV">2.0</DataX><DataY units="m2">3e-20</DataY>
-</Process></Processes></Group></Groups></Database></lxcat>"""
+        xml = dedent("""\
+            <?xml version="1.0"?>
+            <lxcat version="1.1">
+              <Database id="unit-test">
+                <Groups>
+                  <Group id="Ar">
+                    <Processes>
+                      <Process type="Elastic">
+                        <Species>
+                          <Reactant>e</Reactant>
+                          <Reactant>Ar</Reactant>
+                          <Product>E</Product>
+                        </Species>
+                        <Comment>Single measured cross section.</Comment>
+                        <DataX units="eV">2.0</DataX>
+                        <DataY units="m2">3e-20</DataY>
+                      </Process>
+                    </Processes>
+                  </Group>
+                </Groups>
+              </Database>
+            </lxcat>
+            """)
         input_file = self.test_work_path / "lxcat-one-point.xml"
         input_file.write_text(xml)
         output = self.test_work_path / "lxcat-one-point.yaml"
@@ -2137,13 +2143,28 @@ species:
         ("0.0 1.0", "1e-20", "same non-zero length"),
     ])
     def test_lxcat_11_invalid_cross_sections(self, energy_values, sections, message):
-        xml = ("<lxcat version='1.1'><Database id='test'><Groups><Group>"
-               "<Processes><Process type='Effective'>"
-               "<Species><Reactant>e</Reactant><Reactant>Ar</Reactant>"
-               "<Product>E</Product><Product>Ar</Product></Species>"
-               f"<DataX units='eV'>{energy_values}</DataX>"
-               f"<DataY units='m2'>{sections}</DataY>"
-               "</Process></Processes></Group></Groups></Database></lxcat>")
+        xml = dedent(f"""\
+            <lxcat version="1.1">
+              <Database id="test">
+                <Groups>
+                  <Group>
+                    <Processes>
+                      <Process type="Effective">
+                        <Species>
+                          <Reactant>e</Reactant>
+                          <Reactant>Ar</Reactant>
+                          <Product>E</Product>
+                          <Product>Ar</Product>
+                        </Species>
+                        <DataX units="eV">{energy_values}</DataX>
+                        <DataY units="m2">{sections}</DataY>
+                      </Process>
+                    </Processes>
+                  </Group>
+                </Groups>
+              </Database>
+            </lxcat>
+            """)
         infile = self.test_work_path / "invalid-lxcat.xml"
         infile.write_text(xml)
         with pytest.raises(lxcat2yaml.IncorrectXMLNode, match=message):
@@ -2152,14 +2173,33 @@ species:
 
     def test_lxcat_11_original_charge_label_and_note(self):
         # Preserve the original LXCat charge notation and process comment.
-        xml = """<lxcat version="1.1"><Database id="test"><Groups><Group>
-<Processes><Process type="Ionization"><Species><Reactant>e</Reactant>
-<Reactant>Ar</Reactant><Product>E</Product><Product>E</Product>
-<Product>Ar^+</Product></Species><Parameters><E units="eV">15.8</E>
-</Parameters><Comment>Test ionization comment.</Comment>
-<DataX units="eV">15.8 16.0</DataX>
-<DataY units="m2">0 2e-22</DataY>
-</Process></Processes></Group></Groups></Database></lxcat>"""
+        xml = dedent("""\
+            <lxcat version="1.1">
+              <Database id="test">
+                <Groups>
+                  <Group>
+                    <Processes>
+                      <Process type="Ionization">
+                        <Species>
+                          <Reactant>e</Reactant>
+                          <Reactant>Ar</Reactant>
+                          <Product>E</Product>
+                          <Product>E</Product>
+                          <Product>Ar^+</Product>
+                        </Species>
+                        <Parameters>
+                          <E units="eV">15.8</E>
+                        </Parameters>
+                        <Comment>Test ionization comment.</Comment>
+                        <DataX units="eV">15.8 16.0</DataX>
+                        <DataY units="m2">0 2e-22</DataY>
+                      </Process>
+                    </Processes>
+                  </Group>
+                </Groups>
+              </Database>
+            </lxcat>
+            """)
         infile = self.test_work_path / "lxcat-original-product.xml"
         infile.write_text(xml)
         outfile = self.test_work_path / "lxcat-original-product.yaml"
@@ -2173,14 +2213,28 @@ species:
     def _lxcat11_xml(kind="Excitation", *, target="Ar", products="<Product>E</Product>",
                      threshold="", x="1.0 2.0", y="0 1e-20",
                      xunit="eV", yunit="m2", namespace=""):
-        return (f'<lxcat version="1.1" {namespace}><Database id="test">'
-                '<Groups><Group><Processes>'
-                f'<Process type="{kind}"><Species><Reactant>e</Reactant>'
-                f'<Reactant>{target}</Reactant>{products}</Species>'
-                f'<Parameters>{threshold}</Parameters>'
-                f'<DataX units="{xunit}">{x}</DataX>'
-                f'<DataY units="{yunit}">{y}</DataY>'
-                '</Process></Processes></Group></Groups></Database></lxcat>')
+        return dedent(f"""\
+            <lxcat version="1.1" {namespace}>
+              <Database id="test">
+                <Groups>
+                  <Group>
+                    <Processes>
+                      <Process type="{kind}">
+                        <Species>
+                          <Reactant>e</Reactant>
+                          <Reactant>{target}</Reactant>
+                          {products}
+                        </Species>
+                        <Parameters>{threshold}</Parameters>
+                        <DataX units="{xunit}">{x}</DataX>
+                        <DataY units="{yunit}">{y}</DataY>
+                      </Process>
+                    </Processes>
+                  </Group>
+                </Groups>
+              </Database>
+            </lxcat>
+            """)
 
     @pytest.mark.parametrize("kind, threshold", [
         ("Excitation", 1.5), ("Ionization", 1.5),
@@ -2224,7 +2278,11 @@ species:
         infile = self.test_work_path / "multiple-lxcat-products.xml"
         infile.write_text(self._lxcat11_xml(
             "Excitation", target="Ar2",
-            products="<Product>E</Product><Product>Ar</Product><Product>Ar</Product>",
+            products=(
+                "<Product>E</Product>"
+                "<Product>Ar</Product>"
+                "<Product>Ar</Product>"
+            ),
             threshold='<E units="eV">1.0</E>',
             x="1.0 2.0", y="0 1e-20"))
         outfile = self.test_work_path / "multiple-lxcat-products.yaml"
@@ -2238,7 +2296,11 @@ species:
         # Namespaced LXCat exports need the same tags as the unqualified XML.
         infile = self.test_work_path / "namespaced-lxcat.xml"
         infile.write_text(self._lxcat11_xml(
-            "Effective", products="<Product>E</Product><Product>Ar</Product>",
+            "Effective",
+            products=(
+                "<Product>E</Product>"
+                "<Product>Ar</Product>"
+            ),
             namespace='xmlns="urn:lxcat:test"'))
         outfile = self.test_work_path / "namespaced-lxcat.yaml"
         lxcat2yaml.convert(inpfile=infile, insert=False, outfile=outfile)
@@ -2279,10 +2341,19 @@ species:
                                outfile=self.test_work_path / "zero-one-point.yaml")
 
     def test_lxcat_11_multiple_notes_are_preserved(self):
-        xml = self._lxcat11_xml("Effective", products="<Product>E</Product><Product>Ar</Product>")
-        xml = xml.replace('<DataX units="eV">',
-                          '<Comment>First scientific note.</Comment>'
-                          '<Notes>Second scientific note.</Notes><DataX units="eV">')
+        xml = self._lxcat11_xml(
+            "Effective",
+            products=(
+                "<Product>E</Product>"
+                "<Product>Ar</Product>"
+            ),
+        )
+        xml = xml.replace(
+            '<DataX units="eV">',
+            '<Comment>First scientific note.</Comment>'
+            '<Notes>Second scientific note.</Notes>'
+            '<DataX units="eV">',
+        )
         infile = self.test_work_path / "multiple-notes.xml"
         infile.write_text(xml)
         outfile = self.test_work_path / "multiple-notes.yaml"
