@@ -197,8 +197,6 @@ def _load_product_mapping(mappingfile: str | Path | None) -> dict[str, dict[str,
     data = yaml.YAML(typ="safe").load(Path(mappingfile).read_text()) or {}
     if not isinstance(data, dict):
         raise ValueError("The product mapping file must contain a YAML mapping.")
-    if "processes" in data:
-        raise ValueError("Process ID mappings are not supported; use 'products'.")
     if not isinstance(data.get("products", {}), dict):
         raise ValueError("The 'products' entry must be a YAML mapping.")
     return {"products": data.get("products", {})}

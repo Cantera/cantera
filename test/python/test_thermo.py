@@ -1707,26 +1707,37 @@ class TestPlasmaPhase:
         from ruamel.yaml import YAML
 
         def species(name, composition):
-            return {"name": name, "composition": composition,
-                    "thermo": {"model": "constant-cp", "T0": "300 K",
-                               "cp0": "20.786 J/mol/K"}}
+            return {
+                "name": name,
+                "composition": composition,
+                "thermo": {
+                    "model": "constant-cp",
+                    "T0": "300 K",
+                    "cp0": "20.786 J/mol/K",
+                },
+            }
 
         data = {
             "phases": [{
-                "name": "test-plasma", "thermo": "plasma",
+                "name": "test-plasma",
+                "thermo": "plasma",
                 "elements": ["Ar", "E"],
                 "species": ["E", "Ar", "Ar+", "Ar_excited"],
-                "kinetics": "gas", "reactions": rule,
+                "kinetics": "gas",
+                "reactions": rule,
                 "electron-energy-distribution": {
                     "type": "discretized",
                     "energy-levels": [0.0, 1.0, 3.0, 6.0],
                     "distribution": [0.9, 0.6, 0.25, 0.001],
-                    "normalize": False}},
+                    "normalize": False,
+                },
+            }],
+            "species": [
+                species("E", {"E": 1}),
+                species("Ar", {"Ar": 1}),
+                species("Ar+", {"Ar": 1, "E": -1}),
+                species("Ar_excited", {"Ar": 1}),
             ],
-            "species": [species("E", {"E": 1}),
-                        species("Ar", {"Ar": 1}),
-                        species("Ar+", {"Ar": 1, "E": -1}),
-                        species("Ar_excited", {"Ar": 1})],
         }
         if extrapolation is not None:
             data["phases"][0]["cross-section-extrapolation"] = extrapolation
@@ -1743,26 +1754,69 @@ class TestPlasmaPhase:
         gas.TPX = 300.0, ct.one_atm, "Ar:0.999999, E:1e-6"
         return gas
 
-    def test_electron_collision_only_does_not_create_reactions(self):
+    @pytest.fixture
+    def excitation_collision(self):
+        return {
+            "equation": "Ar + E => Ar_excited + E",
+            "type": "electron-collision-plasma",
+            "kind": "excitation",
+            "energy-levels": [0.0, 1.0, 3.0, 6.0],
+            "cross-sections": [0.0, 0.0, 1e-20, 1e-20],
+        }
+
+    @pytest.fixture
+    def short_excitation_collision(self, excitation_collision):
+        return {
+            **excitation_collision,
+            "energy-levels": [0.0, 1.0, 2.0],
+            "cross-sections": [0.0, 1e-20, 2e-20],
+        }
+
+    @pytest.fixture
+    def effective_collision(self):
+        return {
+            "target": "Ar",
+            "kind": "effective",
+            "energy-levels": [0.0, 1.0, 3.0],
+            "cross-sections": [2e-20, 3e-20, 2e-20],
+        }
+
+    def test_electron_collision_only_does_not_create_reactions(
+        self, effective_collision):
         collisions = [
-            {"target": "Ar", "kind": "effective", "product": "Ar",
-             "energy-levels": [0.0, 2.0, 6.0], "cross-sections": [2e-20, 3e-20, 2e-20]},
-            {"target": "Ar", "kind": "excitation", "product": "Ar*(1eV)",
-             "threshold": 1.0, "energy-levels": [1.0, 3.0, 6.0],
-             "cross-sections": [0.0, 1e-21, 2e-21]},
+            {
+                **effective_collision,
+                "product": "Ar",
+                "energy-levels": [0.0, 2.0, 6.0],
+            },
+            {
+                "target": "Ar",
+                "kind": "excitation",
+                "product": "Ar*(1eV)",
+                "threshold": 1.0,
+                "energy-levels": [1.0, 3.0, 6.0],
+                "cross-sections": [0.0, 1e-21, 2e-21],
+            },
         ]
         gas = self._collision_test_phase(collisions)
         assert gas.n_reactions == 0
         assert len(gas.electron_energy_levels) == 4
 
-    def test_electron_collision_reactive_and_standalone(self):
+    def test_electron_collision_reactive_and_standalone(
+        self, effective_collision, excitation_collision):
         collisions = [
-            {"target": "Ar", "kind": "effective", "product": "Ar",
-             "energy-levels": [0.0, 2.0, 6.0], "cross-sections": [2e-20, 3e-20, 2e-20]},
-            {"equation": "Ar + E => Ar_excited + E",
-             "type": "electron-collision-plasma", "kind": "excitation",
-             "product": "Ar*(1eV)", "threshold": 1.0,
-             "energy-levels": [1.0, 3.0, 6.0], "cross-sections": [0.0, 1e-21, 2e-21]},
+            {
+                **effective_collision,
+                "product": "Ar",
+                "energy-levels": [0.0, 2.0, 6.0],
+            },
+            {
+                **excitation_collision,
+                "product": "Ar*(1eV)",
+                "threshold": 1.0,
+                "energy-levels": [1.0, 3.0, 6.0],
+                "cross-sections": [0.0, 1e-21, 2e-21],
+            },
         ]
         gas = self._collision_test_phase(collisions)
         assert gas.n_reactions == 1
@@ -1770,51 +1824,39 @@ class TestPlasmaPhase:
         assert gas.forward_rate_constants[0] > 0.0
         assert gas.reaction(0).rate.input_data["product"] == "Ar*(1eV)"
 
-    def test_electron_collision_reactions_none_keeps_eedf_data(self):
-        collision = {
-            "equation": "Ar + E => Ar_excited + E",
-            "type": "electron-collision-plasma", "kind": "excitation",
-            "energy-levels": [0.0, 1.0, 3.0, 6.0],
-            "cross-sections": [0.0, 0.0, 1e-20, 1e-20],
-        }
-        gas = self._collision_test_phase([collision], rule="none")
+    def test_electron_collision_reactions_none_keeps_eedf_data(
+        self, excitation_collision):
+        gas = self._collision_test_phase([excitation_collision], rule="none")
         assert gas.n_reactions == 0
         # The root-level collision is registered even when Kinetics is disabled.
         assert len(gas.electron_energy_levels) == 4
 
-    def test_electron_collision_explicit_reaction_section(self):
-        collision = {
-            "equation": "Ar + E => Ar_excited + E",
-            "type": "electron-collision-plasma", "kind": "excitation",
-            "energy-levels": [0.0, 1.0, 3.0, 6.0],
-            "cross-sections": [0.0, 0.0, 1e-20, 1e-20],
-        }
+    def test_electron_collision_explicit_reaction_section(
+        self, excitation_collision):
         gas = self._collision_test_phase(
-            [collision], rule=[{"electron-collisions": "all"}])
+            [excitation_collision], rule=[{"electron-collisions": "all"}])
         assert gas.n_reactions == 1
 
-    def test_electron_collision_inline_compatibility(self):
-        collision = {
-            "equation": "Ar + E => Ar_excited + E",
-            "type": "electron-collision-plasma", "kind": "excitation",
-            "energy-levels": [0.0, 1.0, 3.0, 6.0],
-            "cross-sections": [0.0, 0.0, 1e-20, 1e-20],
-        }
-        gas_inline = self._collision_test_phase([], reactions=[collision])
-        gas_section = self._collision_test_phase([collision])
+    def test_electron_collision_inline_compatibility(self, excitation_collision):
+        gas_inline = self._collision_test_phase(
+            [], reactions=[excitation_collision])
+        gas_section = self._collision_test_phase([excitation_collision])
         assert gas_inline.n_reactions == gas_section.n_reactions == 1
         assert gas_inline.forward_rate_constants == approx(
             gas_section.forward_rate_constants, rel=1e-10)
 
     @pytest.mark.parametrize("field, values, message", [
         ("energy-levels", [0.0, 0.0, 2.0], "strictly increasing"),
-        ("energy-levels", [-1.0, 1.0, 2.0], "Energy levels must be finite and non-negative"),
-        ("cross-sections", [-1e-20, 2e-20, 3e-20], "Cross sections must be finite and non-negative"),
+        ("energy-levels", [-1.0, 1.0, 2.0],
+         "Energy levels must be finite and non-negative"),
+        ("cross-sections", [-1e-20, 2e-20, 3e-20],
+         "Cross sections must be finite and non-negative"),
         ("energy-levels", [0.0], "at least two energy levels"),
     ])
     def test_electron_collision_invalid_tables(self, field, values, message):
         collision = {
-            "target": "Ar", "kind": "elastic",
+            "target": "Ar",
+            "kind": "elastic",
             "energy-levels": [0.0, 1.0, 2.0],
             "cross-sections": [1e-20, 2e-20, 3e-20],
         }
@@ -1826,76 +1868,79 @@ class TestPlasmaPhase:
 
     @pytest.mark.parametrize("missing", ["target", "kind"])
     def test_electron_collision_requires_target_and_kind(self, missing):
-        collision = {"target": "Ar", "kind": "effective",
-                     "energy-levels": [0.0, 1.0],
-                     "cross-sections": [1e-20, 2e-20]}
+        collision = {
+            "target": "Ar",
+            "kind": "effective",
+            "energy-levels": [0.0, 1.0],
+            "cross-sections": [1e-20, 2e-20],
+        }
         del collision[missing]
         with pytest.raises(ct.CanteraError, match="requires both 'target' and 'kind'"):
             self._collision_test_phase([collision])
 
-    def test_electron_collision_reactive_target_is_inferred(self):
-        collision = {"equation": "Ar + E => Ar_excited + E",
-                     "target": "Ar", "kind": "excitation",
-                     "type": "electron-collision-plasma",
-                     "energy-levels": [0.0, 1.0, 2.0],
-                     "cross-sections": [0.0, 1e-20, 2e-20]}
+    def test_electron_collision_reactive_target_is_inferred(
+        self, short_excitation_collision):
+        collision = {**short_excitation_collision, "target": "Ar"}
         with pytest.raises(ct.CanteraError, match="infer its target"):
             self._collision_test_phase([collision])
 
-    def test_electron_collision_reaction_requires_electron_reactant(self):
-        collision = {"equation": "Ar => Ar_excited",
-                     "type": "electron-collision-plasma", "kind": "excitation",
-                     "energy-levels": [0.0, 1.0, 2.0],
-                     "cross-sections": [0.0, 1e-20, 2e-20]}
+    def test_electron_collision_reaction_requires_electron_reactant(
+        self, short_excitation_collision):
+        collision = {
+            **short_excitation_collision,
+            "equation": "Ar => Ar_excited",
+        }
         with pytest.raises(ct.CanteraError, match="exactly two reactant species"):
             self._collision_test_phase([collision])
 
     def test_electron_collision_duplicate_elastic_rejected(self):
-        base = {"target": "Ar", "product": "Ar",
-                "energy-levels": [0.0, 1.0, 3.0],
-                "cross-sections": [2e-20, 3e-20, 2e-20]}
+        base = {
+            "target": "Ar",
+            "product": "Ar",
+            "energy-levels": [0.0, 1.0, 3.0],
+            "cross-sections": [2e-20, 3e-20, 2e-20],
+        }
         with pytest.raises(ct.CanteraError, match="effective/elastic cross section"):
             self._collision_test_phase([
-                {**base, "kind": "effective"}, {**base, "kind": "elastic"}])
+                {**base, "kind": "effective"},
+                {**base, "kind": "elastic"},
+            ])
 
-    def test_electron_collision_reactive_kind_must_match_equation(self):
-        collision = {"equation": "Ar + E => Ar_excited + E",
-                     "kind": "ionization", "type": "electron-collision-plasma",
-                     "energy-levels": [0.0, 1.0, 2.0],
-                     "cross-sections": [0.0, 1e-20, 2e-20]}
+    def test_electron_collision_reactive_kind_must_match_equation(
+        self, short_excitation_collision):
+        collision = {**short_excitation_collision, "kind": "ionization"}
         with pytest.raises(ct.CanteraError, match="kind"):
             self._collision_test_phase([collision])
 
-    def test_electron_collision_declared_species_skips_unknown_product(self):
-        collision = {"equation": "Ar + E => Unknown_Ar + E",
-                     "type": "electron-collision-plasma", "kind": "excitation",
-                     "energy-levels": [0.0, 1.0, 2.0],
-                     "cross-sections": [0.0, 1e-20, 2e-20]}
+    def test_electron_collision_declared_species_skips_unknown_product(
+        self, short_excitation_collision):
+        collision = {
+            **short_excitation_collision,
+            "equation": "Ar + E => Unknown_Ar + E",
+        }
         gas = self._collision_test_phase(
             [collision], rule=[{"electron-collisions": "declared-species"}])
         assert gas.n_reactions == 0
 
-    def test_electron_collision_declared_species_rule(self):
-        collision = {"equation": "Ar + E => Ar_excited + E",
-                     "kind": "excitation", "type": "electron-collision-plasma",
-                     "energy-levels": [0.0, 1.0, 2.0],
-                     "cross-sections": [0.0, 1e-20, 2e-20]}
+    def test_electron_collision_declared_species_rule(
+        self, short_excitation_collision):
         gas = self._collision_test_phase(
-            [collision], rule=[{"electron-collisions": "declared-species"}])
+            [short_excitation_collision],
+            rule=[{"electron-collisions": "declared-species"}])
         assert gas.n_reactions == 1
         assert gas.reaction(0).reaction_type == "electron-collision-plasma"
 
     @pytest.mark.parametrize("policy, local, extended", [
-        ("none", False, False), ("none", True, False),
-        ("selected", False, False), ("selected", True, True),
-        ("all", False, True), ("all", True, True),
+        ("none", False, False),
+        ("none", True, False),
+        ("selected", False, False),
+        ("selected", True, True),
+        ("all", False, True),
+        ("all", True, True),
     ])
-    def test_electron_collision_extrapolation_policy(self, policy, local, extended):
-        collision = {"equation": "Ar + E => Ar_excited + E",
-                     "type": "electron-collision-plasma", "kind": "excitation",
-                     "product": "Ar*(0eV)",
-                     "energy-levels": [0.0, 1.0, 2.0],
-                     "cross-sections": [0.0, 1e-20, 2e-20]}
+    def test_electron_collision_extrapolation_policy(
+        self, policy, local, extended, short_excitation_collision):
+        collision = {**short_excitation_collision, "product": "Ar*(0eV)"}
         if local:
             collision["extrapolate-cross-sections"] = True
         gas = self._collision_test_phase([collision], extrapolation=policy)
@@ -1914,24 +1959,29 @@ class TestPlasmaPhase:
             assert output["phases"][0]["cross-section-extrapolation"] == policy
 
     def test_electron_collision_invalid_extrapolation_policy(self):
-        collision = {"target": "Ar", "kind": "elastic",
-                     "energy-levels": [0.0, 1.0],
-                     "cross-sections": [1e-20, 2e-20]}
+        collision = {
+            "target": "Ar",
+            "kind": "elastic",
+            "energy-levels": [0.0, 1.0],
+            "cross-sections": [1e-20, 2e-20],
+        }
         with pytest.raises(ct.CanteraError,
                            match="Invalid 'cross-section-extrapolation'"):
             self._collision_test_phase([collision], extrapolation="unknown")
 
-    def test_electron_collision_roundtrip_preserves_tables_and_products(self, tmp_path):
+    def test_electron_collision_roundtrip_preserves_tables_and_products(
+        self, tmp_path, effective_collision, excitation_collision):
         collisions = [
-            {"target": "Ar", "kind": "effective", "product": "Ar",
-             "energy-levels": [0.0, 1.0, 3.0],
-             "cross-sections": [2e-20, 3e-20, 2e-20]},
-            {"equation": "Ar + E => Ar_excited + E",
-             "type": "electron-collision-plasma", "kind": "excitation",
-             "product": "Ar*(1eV)", "note": "Experimental excitation data.",
-             "threshold": 1.0, "extrapolate-cross-sections": True,
-             "energy-levels": [1.0, 2.0, 3.0],
-             "cross-sections": [0.0, 1e-21, 2e-21]},
+            {**effective_collision, "product": "Ar"},
+            {
+                **excitation_collision,
+                "product": "Ar*(1eV)",
+                "note": "Experimental excitation data.",
+                "threshold": 1.0,
+                "extrapolate-cross-sections": True,
+                "energy-levels": [1.0, 2.0, 3.0],
+                "cross-sections": [0.0, 1e-21, 2e-21],
+            },
         ]
         gas = self._collision_test_phase(collisions, extrapolation="selected")
         output_file = tmp_path / "plasma-collision-roundtrip.yaml"
@@ -1956,30 +2006,34 @@ class TestPlasmaPhase:
             gas.forward_rate_constants, rel=1e-10)
 
     @pytest.mark.parametrize("rule, n_reactions", [
-        ("all", 1), ("none", 0),
+        ("all", 1),
+        ("none", 0),
         ([{"reactions": "all"}, {"electron-collisions": "declared-species"}], 1),
     ])
-    def test_electron_collision_roundtrip_preserves_membership(self, rule,
-                                                               n_reactions):
+    def test_electron_collision_roundtrip_preserves_membership(
+        self, rule, n_reactions, effective_collision, excitation_collision):
         from ruamel.yaml import YAML
         collisions = [
-            {"target": "Ar", "kind": "effective",
-             "energy-levels": [0.0, 1.0, 3.0],
-             "cross-sections": [2e-20, 3e-20, 2e-20]},
-            {"equation": "Ar + E => Ar_excited + E",
-             "type": "electron-collision-plasma", "kind": "excitation",
-             "energy-levels": [1.0, 2.0, 3.0],
-             "cross-sections": [0.0, 1e-21, 2e-21]},
+            effective_collision,
+            {
+                **excitation_collision,
+                "energy-levels": [1.0, 2.0, 3.0],
+                "cross-sections": [0.0, 1e-21, 2e-21],
+            },
         ]
         if rule != "all":
             # Only included in the EEDF calculation, since 'Unknown' is not a
             # species and is skipped by 'declared-species'
-            collisions.append(
-                {"equation": "Ar + E => Unknown + E",
-                 "type": "electron-collision-plasma", "kind": "excitation",
-                 "energy-levels": [2.0, 3.0], "cross-sections": [0.0, 1e-21]})
-        reactions = [{"equation": "Ar+ + E => Ar", "rate-constant":
-                      {"A": 1e10, "b": 0.0, "Ea": 0.0}}]
+            collisions.append({
+                **excitation_collision,
+                "equation": "Ar + E => Unknown + E",
+                "energy-levels": [2.0, 3.0],
+                "cross-sections": [0.0, 1e-21],
+            })
+        reactions = [{
+            "equation": "Ar+ + E => Ar",
+            "rate-constant": {"A": 1e10, "b": 0.0, "Ea": 0.0},
+        }]
         gas = self._collision_test_phase(collisions, rule=rule, reactions=reactions)
         assert gas.n_reactions == n_reactions + (rule != "none")
         restored = ct.Solution(yaml=gas.write_yaml(), name="test-plasma",
@@ -1988,9 +2042,11 @@ class TestPlasmaPhase:
         assert restored.n_reactions == gas.n_reactions
         assert ([R.equation for R in restored.reactions()]
                 == [R.equation for R in gas.reactions()])
-        # All collisions, including ones not in Kinetics, remain in the EEDF data
+
+        # All collisions, including ones not in Kinetics, remain in the EEDF data.
         assert restored.elastic_power_loss == approx(gas.elastic_power_loss)
         output = YAML(typ="safe").load(gas.write_yaml())
+
         # Only the ordinary reaction is in the 'reactions' section. Collisions keep
         # their equation only if they are also reactions.
         expected = [] if rule == "none" else ["Ar+ + E => Ar"]
@@ -2002,14 +2058,17 @@ class TestPlasmaPhase:
             assert "equation" not in output["electron-collisions"][2]
             assert output["electron-collisions"][2]["product"] == "Unknown"
 
-    def test_electron_collision_added_after_elastic_power_loss(self):
-        elastic = {"target": "Ar", "kind": "elastic",
-                   "energy-levels": [0.0, 2.0, 6.0],
-                   "cross-sections": [2e-20, 3e-20, 2e-20]}
-        excitation = {"equation": "Ar + E => Ar_excited + E",
-                      "type": "electron-collision-plasma", "kind": "excitation",
-                      "energy-levels": [1.0, 3.0, 6.0],
-                      "cross-sections": [0.0, 1e-20, 2e-20]}
+    def test_electron_collision_added_after_elastic_power_loss(
+        self, effective_collision, short_excitation_collision):
+        elastic = {
+            **effective_collision,
+            "kind": "elastic",
+            "energy-levels": [0.0, 2.0, 6.0],
+        }
+        excitation = {
+            **short_excitation_collision,
+            "energy-levels": [1.0, 3.0, 6.0],
+        }
         gas = self._collision_test_phase([elastic])
         initial = gas.elastic_power_loss
         gas.add_reaction(ct.Reaction.from_dict(excitation, gas))
@@ -2017,12 +2076,14 @@ class TestPlasmaPhase:
         assert gas.elastic_power_loss == approx(reference.elastic_power_loss)
         assert gas.elastic_power_loss != approx(initial)
 
-    def test_electron_collision_roundtrip_preserves_collision_only_note(self):
+    def test_electron_collision_roundtrip_preserves_collision_only_note(
+        self, effective_collision):
         from ruamel.yaml import YAML
-        collision = {"target": "Ar", "kind": "effective", "product": "Ar",
-                     "note": "Measured by Phelps, 2011.",
-                     "energy-levels": [0.0, 1.0, 3.0],
-                     "cross-sections": [2e-20, 3e-20, 2e-20]}
+        collision = {
+            **effective_collision,
+            "product": "Ar",
+            "note": "Measured by Phelps, 2011.",
+        }
         gas = self._collision_test_phase([collision])
         output = YAML(typ="safe").load(gas.write_yaml())
         assert output["electron-collisions"][0]["note"] == collision["note"]
@@ -2040,18 +2101,31 @@ class TestPlasmaPhase:
         elastic = [2e-20] * 4
         excitation = [0.0, 0.0, 4e-21, 4e-21]
         effective = [a + b for a, b in zip(elastic, excitation)]
-        inelastic = {"target": "Ar", "kind": "excitation",
-                     "product": "Ar_excited", "threshold": 5.0,
-                     "energy-levels": levels, "cross-sections": excitation}
+        inelastic = {
+            "target": "Ar",
+            "kind": "excitation",
+            "product": "Ar_excited",
+            "threshold": 5.0,
+            "energy-levels": levels,
+            "cross-sections": excitation,
+        }
         settings = {"type": "Boltzmann-two-term", "energy-levels": grid}
         gas_effective = self._collision_test_phase(
-            [{"target": "Ar", "kind": "effective", "product": "Ar",
-              "energy-levels": levels, "cross-sections": effective},
-             inelastic], rule="none", eedf=settings)
+            [{
+                "target": "Ar",
+                "kind": "effective",
+                "product": "Ar",
+                "energy-levels": levels,
+                "cross-sections": effective,
+            }, inelastic], rule="none", eedf=settings)
         gas_elastic = self._collision_test_phase(
-            [{"target": "Ar", "kind": "elastic", "product": "Ar",
-              "energy-levels": levels, "cross-sections": elastic},
-             inelastic], rule="none", eedf=settings)
+            [{
+                "target": "Ar",
+                "kind": "elastic",
+                "product": "Ar",
+                "energy-levels": levels,
+                "cross-sections": elastic,
+            }, inelastic], rule="none", eedf=settings)
         for gas in (gas_effective, gas_elastic):
             gas.reduced_electric_field = 200e-21
             gas.update_electron_energy_distribution()

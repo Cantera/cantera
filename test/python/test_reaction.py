@@ -2558,6 +2558,43 @@ class TestElectronCollisionPlasmaReaction(ReactionTests):
         rxn2 = self.from_rate(rate_obj)
         self.check_rxn(rxn2)
 
+
+class TestElectronCollisionPlasmaRate:
+    """Tests for electron collision rates and their coupling to the EEDF."""
+
+    @staticmethod
+    def _phase_yaml(*, extrapolation="none", reactions="none"):
+        return textwrap.dedent(f"""\
+            phases:
+            - name: gas
+              thermo: plasma
+              species: [{{oxygen-plasma.yaml/species: [E]}},
+                        {{nasa_gas.yaml/species: [O2, O2-]}}]
+              kinetics: gas
+              reactions: {reactions}
+              cross-section-extrapolation: {extrapolation}
+              electron-energy-distribution:
+                type: discretized
+                energy-levels: [0.0, 1.0, 3.0, 6.0]
+                distribution: [0.9, 0.6, 0.25, 0.005]
+                normalize: false
+            """)
+
+    def _collision_rate_phase(self, levels, sections, *, extrapolation="none"):
+        """Create a fresh plasma with one electron-collision reaction."""
+        gas = ct.Solution(yaml=self._phase_yaml(extrapolation=extrapolation))
+        gas.TPX = 300, ct.one_atm, "O2:0.999999, E:1e-6"
+
+        parameters = {
+            "equation": "O2 + E => E + O2",
+            "type": "electron-collision-plasma",
+            "kind": "effective",
+            "energy-levels": levels,
+            "cross-sections": sections,
+        }
+        gas.add_reaction(ct.Reaction.from_dict(parameters, gas))
+        return gas
+
     @staticmethod
     def _reference_collision_integral(eedf_levels, distribution,
                                       section_levels, cross_sections,
@@ -2590,35 +2627,6 @@ class TestElectronCollisionPlasmaReaction(ReactionTests):
                       (p0*h + p1*h*h/2 + p2*h**3/3)
                       + p0*h*h/2 + p1*h**3/3 + p2*h**4/4)
         return total
-
-    def _collision_rate_phase(self, levels, sections, *, eedf_levels=None,
-                              eedf_values=None, equation="O2 + E => E + O2",
-                              kind="effective", threshold=None,
-                              degeneracy=None, extrapolation=None):
-        """Create a fresh plasma with one electron-collision reaction."""
-        phase_def = self._phase_def
-        if extrapolation is not None:
-            phase_def = phase_def.replace(
-                "      reactions: none",
-                f"      reactions: none\n      cross-section-extrapolation: {extrapolation}")
-        gas = ct.Solution(yaml=phase_def)
-        if eedf_levels is None:
-            eedf_levels = [0.0, 1.0, 3.0, 6.0]
-        if eedf_values is None:
-            eedf_values = [0.9, 0.6, 0.25, 0.005]
-        gas.normalize_electron_energy_distribution_enabled = False
-        gas.set_discretized_electron_energy_distribution(eedf_levels, eedf_values)
-        gas.TPX = 300, ct.one_atm, "O2:0.999999, E:1e-6"
-        parameters = {
-            "equation": equation, "type": "electron-collision-plasma",
-            "kind": kind, "energy-levels": levels, "cross-sections": sections,
-        }
-        if threshold is not None:
-            parameters["threshold"] = threshold
-        if degeneracy is not None:
-            parameters["super-elastic-degeneracy-ratio"] = degeneracy
-        gas.add_reaction(ct.Reaction.from_dict(parameters, gas))
-        return gas
 
     def test_merged_rate_stencil_against_exact_integral(self):
         levels1 = [0.0, 1.0, 2.5, 4.0, 6.0]
@@ -2689,12 +2697,15 @@ class TestElectronCollisionPlasmaReaction(ReactionTests):
                                              rel=1e-9)
 
     def test_rate_threshold_metadata_is_preserved(self):
-        rate_data = dict(self._rate)
-        rate_data["kind"] = "ionization"
-        rate_data["threshold"] = 15.8
-        rate_data["product"] = "O2^+"
-        rate_data["energy-levels"] = [15.8, 16.0, 17.0]
-        rate_data["cross-sections"] = [0.0, 2.02e-22, 1.34e-21]
+        rate_data = {
+            "equation": "O2 + E <=> E + O2",
+            "type": "electron-collision-plasma",
+            "kind": "ionization",
+            "threshold": 15.8,
+            "product": "O2^+",
+            "energy-levels": [15.8, 16.0, 17.0],
+            "cross-sections": [0.0, 2.02e-22, 1.34e-21],
+        }
         rate = ct.ReactionRate.from_dict(rate_data)
         assert rate.input_data["kind"] == "ionization"
         assert rate.input_data["product"] == "O2^+"
@@ -2708,24 +2719,28 @@ class TestElectronCollisionPlasmaReaction(ReactionTests):
         ([0.0, 1.0], [-1e-20, 2e-20], "Cross sections must be finite and non-negative"),
     ])
     def test_invalid_rate_cross_section_tables(self, levels, sections, error):
-        data = dict(self._rate)
-        data["energy-levels"] = levels
-        data["cross-sections"] = sections
+        data = {
+            "equation": "O2 + E <=> E + O2",
+            "type": "electron-collision-plasma",
+            "kind": "effective",
+            "energy-levels": levels,
+            "cross-sections": sections,
+        }
         with pytest.raises(ct.CanteraError, match=error):
             ct.ReactionRate.from_dict(data)
 
     def test_reverse_superelastic_uses_shifted_cross_section_grid(self):
-        gas = ct.Solution(yaml=self._phase_def)
+        gas = ct.Solution(yaml=self._phase_yaml())
         state = ct.Species.from_dict({
-            "name": "O2_excited", "composition": {"O": 2},
-            "thermo": {"model": "constant-cp", "T0": "300 K",
-                       "cp0": "20.786 J/mol/K"},
+            "name": "O2_excited",
+            "composition": {"O": 2},
+            "thermo": {
+                "model": "constant-cp",
+                "T0": "300 K",
+                "cp0": "20.786 J/mol/K",
+            },
         })
         gas.add_species(state)
-        energy_grid = [0.0, 1.0, 3.0, 6.0]
-        dist = [0.9, 0.6, 0.25, 0.005]
-        gas.normalize_electron_energy_distribution_enabled = False
-        gas.set_discretized_electron_energy_distribution(energy_grid, dist)
         gas.TPX = 300, ct.one_atm, "O2:0.9, O2_excited:0.099999, E:1e-6"
         levels = [1.5, 2.0, 2.7, 4.2, 6.0]
         sections = [0.0, 0.7e-20, 2.1e-20, 1.1e-20, 0.3e-20]
@@ -2751,7 +2766,6 @@ class TestElectronCollisionPlasmaReaction(ReactionTests):
             levels, sections, sigma_shift=1.5, energy_shift=1.5)
         assert kf > 0 and kr > 0
         assert kr / kf == approx(rev / fwd, rel=1e-9)
-
 
     def test_inferred_excitation_threshold_normalizes_table(self):
         # The threshold is the last zero before the first nonzero value.
@@ -2820,9 +2834,7 @@ class TestElectronCollisionPlasmaReaction(ReactionTests):
         # Instead, reload revised data and verify both Kinetics and PlasmaPhase.
         from ruamel.yaml import YAML
         from io import StringIO
-        # Reuse the stable legacy plasma definition and add the new section.
-        stream = YAML(typ="safe").load(self._phase_def)
-        stream["phases"][0]["reactions"] = "all"
+        stream = YAML(typ="safe").load(self._phase_yaml(reactions="all"))
         entry = {"equation": "O2 + E => E + O2",
                  "type": "electron-collision-plasma", "kind": "effective",
                  "product": "O2", "energy-levels": [0.0, 1.0, 3.0, 6.0],
@@ -2831,9 +2843,6 @@ class TestElectronCollisionPlasmaReaction(ReactionTests):
         yaml_out = StringIO()
         YAML().dump(stream, yaml_out)
         gas = ct.Solution(yaml=yaml_out.getvalue(), name="gas", transport_model=None)
-        gas.normalize_electron_energy_distribution_enabled = False
-        gas.set_discretized_electron_energy_distribution(
-            [0.0, 1.0, 3.0, 6.0], [0.9, 0.6, 0.25, 0.005])
         gas.TPX = 300, ct.one_atm, "O2:0.999999, E:1e-6"
         old_rate = gas.forward_rate_constants[0]
         old_loss = gas.elastic_power_loss
@@ -2863,9 +2872,6 @@ class TestElectronCollisionPlasmaReaction(ReactionTests):
         YAML().dump(stream, updated_yaml)
         updated = ct.Solution(yaml=updated_yaml.getvalue(), name="gas",
                               transport_model=None)
-        updated.normalize_electron_energy_distribution_enabled = False
-        updated.set_discretized_electron_energy_distribution(
-            [0.0, 1.0, 3.0, 6.0], [0.9, 0.6, 0.25, 0.005])
         updated.TPX = 300, ct.one_atm, "O2:0.999999, E:1e-6"
         assert updated.forward_rate_constants[0] == approx(2.0 * old_rate, rel=1e-9)
         assert updated.elastic_power_loss == approx(2.0 * old_loss, rel=1e-9)
