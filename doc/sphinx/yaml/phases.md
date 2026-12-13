@@ -858,7 +858,7 @@ Additional fields:
   :::{versionadded} 4.0
   :::
 
-`cross-sections-extrapolation`
+`cross-section-extrapolation`
 : Optional phase-wide criterion controlling high-energy extrapolation of
   electron collision cross sections. Supported values are:
 
@@ -886,7 +886,7 @@ Additional fields:
   For example, to enable extrapolation only for selected collisions:
 
   ```yaml
-  cross-sections-extrapolation: selected
+  cross-section-extrapolation: selected
   ```
 
   Individual collisions can then opt in using
@@ -1093,7 +1093,7 @@ Examples:
   thermo: plasma
   kinetics: gas
   transport: ionized-gas
-  cross-sections-extrapolation: selected
+  cross-section-extrapolation: selected
   electron-energy-distribution:
     type: Boltzmann-two-term
     initial-max-energy-level: 60

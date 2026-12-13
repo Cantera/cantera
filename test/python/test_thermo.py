@@ -1729,7 +1729,7 @@ class TestPlasmaPhase:
                         species("Ar_excited", {"Ar": 1})],
         }
         if extrapolation is not None:
-            data["phases"][0]["cross-sections-extrapolation"] = extrapolation
+            data["phases"][0]["cross-section-extrapolation"] = extrapolation
         if eedf is not None:
             data["phases"][0]["electron-energy-distribution"] = eedf
         if collisions:
@@ -1911,14 +1911,14 @@ class TestPlasmaPhase:
         assert entry["cross-sections"] == approx([0.0, 1e-20, 2e-20])
         assert entry.get("extrapolate-cross-sections", False) is local
         if policy != "none":
-            assert output["phases"][0]["cross-sections-extrapolation"] == policy
+            assert output["phases"][0]["cross-section-extrapolation"] == policy
 
     def test_electron_collision_invalid_extrapolation_policy(self):
         collision = {"target": "Ar", "kind": "elastic",
                      "energy-levels": [0.0, 1.0],
                      "cross-sections": [1e-20, 2e-20]}
         with pytest.raises(ct.CanteraError,
-                           match="Invalid 'cross-sections-extrapolation'"):
+                           match="Invalid 'cross-section-extrapolation'"):
             self._collision_test_phase([collision], extrapolation="unknown")
 
     def test_electron_collision_roundtrip_preserves_tables_and_products(self, tmp_path):

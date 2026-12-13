@@ -135,7 +135,7 @@ void PlasmaPhase::getParameters(AnyMap& phaseNode) const
     // Preserve the phase-wide extrapolation policy in YAML.
     // The default "none" does not need to be written explicitly.
     if (m_crossSectionExtrapolationMode != "none") {
-        phaseNode["cross-sections-extrapolation"] = m_crossSectionExtrapolationMode;
+        phaseNode["cross-section-extrapolation"] = m_crossSectionExtrapolationMode;
     }
 
     if (!m_vibrationalReservoirSpeciesMapping.empty()) {
@@ -312,13 +312,13 @@ void PlasmaPhase::setParameters(const AnyMap& phaseNode, const AnyMap& rootNode)
     IdealGasPhase::setParameters(phaseNode, rootNode);
 
     // Read the phase-wide cross-section extrapolation policy.
-    m_crossSectionExtrapolationMode = phaseNode.getString("cross-sections-extrapolation", "none");
+    m_crossSectionExtrapolationMode = phaseNode.getString("cross-section-extrapolation", "none");
 
     if (m_crossSectionExtrapolationMode != "all" &&
         m_crossSectionExtrapolationMode != "none" &&
         m_crossSectionExtrapolationMode != "selected") {
         throw InputFileError("PlasmaPhase::setParameters", phaseNode,
-            "Invalid 'cross-sections-extrapolation' value '{}'. Expected 'all', 'none', or 'selected'.",
+            "Invalid 'cross-section-extrapolation' value '{}'. Expected 'all', 'none', or 'selected'.",
             m_crossSectionExtrapolationMode);
     }
 

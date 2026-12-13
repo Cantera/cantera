@@ -528,7 +528,7 @@ The following fields are supported:
 `extrapolate-cross-sections`
 : Optional boolean requesting high-energy extrapolation of the collision's
   cross-section table. Defaults to `false`. The effective setting is
-  controlled by the plasma phase's `cross-sections-extrapolation` policy.
+  controlled by the plasma phase's `cross-section-extrapolation` policy.
 
 Example in the `electron-collisions` section:
 
