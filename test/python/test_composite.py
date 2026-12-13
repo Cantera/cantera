@@ -230,7 +230,8 @@ class TestEmptyEdgeCases:
 @pytest.mark.parametrize("factory", [
     lambda: ct.Solution("h2o2.yaml"),
     lambda: ct.IdealGasReactor(ct.Solution("h2o2.yaml")),
-], ids=["Solution", "Reactor"])
+    lambda: ct.Interface("ptcombust.yaml", "Pt_surf"),
+], ids=["Solution", "Reactor", "Interface"])
 def test_freed_without_gc(factory):
     # A reference cycle would keep the C++ objects alive until the next GC pass, which
     # is not triggered by the (Python-invisible) memory these objects own.
