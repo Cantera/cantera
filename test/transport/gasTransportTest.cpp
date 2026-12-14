@@ -4,6 +4,7 @@
 #include "gtest/gtest.h"
 
 #include "cantera/core.h"
+#include "cantera/thermo/IdealGasPhase.h"
 #include "cantera/transport/TransportFactory.h"
 #include "cantera/transport/MultiTransport.h"
 
@@ -431,4 +432,44 @@ TEST_F(GasTransportTest, getFluxes_multi)
         netFlux += fluxMass[k];
     }
     EXPECT_NEAR(netFlux, 0.0, 1e-19);
+}
+
+TEST_F(GasTransportTest, multiTransportPreservesBinaryDiffCache)
+{
+    auto sol = newSolution("gri30.yaml", "", "multicomponent");
+    auto thermo = sol->thermo();
+    auto tr = sol->transport();
+    thermo->setState_TPX(500.0, 5.0 * OneAtm, "H2O2:1.0");
+
+    Array2D bdiffBefore(nsp, nsp);
+    tr->getBinaryDiffCoeffs(nsp, bdiffBefore.data());
+
+    // Evaluating thermal transport properties should not mutate cached m_bdiff
+    double tc = tr->thermalConductivity();
+    EXPECT_GT(tc, 0.0);
+    vector<double> td(nsp);
+    tr->getThermalDiffCoeffs(td);
+
+    Array2D bdiffAfter(nsp, nsp);
+    tr->getBinaryDiffCoeffs(nsp, bdiffAfter.data());
+    for (size_t i = 0; i < nsp; i++) {
+        for (size_t j = 0; j < nsp; j++) {
+            EXPECT_DOUBLE_EQ(bdiffBefore(i, j), bdiffAfter(i, j))
+                << "i=" << i << ", j=" << j;
+        }
+    }
+
+    // Single-species mixDiffCoeffs reads m_bdiff(0, 0) / p directly and must also stay unchanged
+    auto single = newSolution("h2o2.yaml", "", "none");
+    auto singleGas = std::make_shared<IdealGasPhase>();
+    singleGas->addSpecies(single->thermo()->species("H2O2"));
+    singleGas->initThermo();
+    auto singleTr = newTransport(singleGas, "multicomponent");
+    singleGas->setState_TPX(500.0, 5.0 * OneAtm, "H2O2:1.0");
+
+    vector<double> mixBefore(1), mixAfter(1);
+    singleTr->getMixDiffCoeffs(mixBefore);
+    EXPECT_GT(singleTr->thermalConductivity(), 0.0);
+    singleTr->getMixDiffCoeffs(mixAfter);
+    EXPECT_DOUBLE_EQ(mixBefore[0], mixAfter[0]);
 }

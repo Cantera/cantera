@@ -466,6 +466,33 @@ def test_single_species_transport(model):
     if model == "multicomponent":
         assert single.multi_diff_coeffs[0, 0] == 0.0
 
+
+def test_multicomponent_bdiff_unchanged_by_thermal_properties():
+    """
+    Evaluating thermal conductivity or thermal diffusion coefficients with the
+    multicomponent transport model must not overwrite cached binary or
+    single-species self-diffusion coefficients (issue #2209).
+    """
+    gas = ct.Solution("gri30.yaml", transport_model="multicomponent")
+    gas.TPX = 500, 5 * ct.one_atm, "H2O2:1.0"
+
+    bdiff_before = gas.binary_diff_coeffs.copy()
+    _ = gas.thermal_conductivity
+    _ = gas.thermal_diff_coeffs
+    bdiff_after = gas.binary_diff_coeffs
+    assert np.array_equal(bdiff_before, bdiff_after)
+
+    single = ct.Solution(
+        thermo="ideal-gas",
+        species=[gas.species("H2O2")],
+        transport_model="multicomponent",
+    )
+    single.TPX = 500, 5 * ct.one_atm, "H2O2:1.0"
+    mix_before = single.mix_diff_coeffs[0]
+    _ = single.thermal_conductivity
+    mix_after = single.mix_diff_coeffs[0]
+    assert mix_before == mix_after
+
 class TestDustyGas:
 
     @pytest.fixture

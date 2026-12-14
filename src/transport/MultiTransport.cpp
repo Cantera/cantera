@@ -46,6 +46,7 @@ void MultiTransport::init(shared_ptr<ThermoPhase> thermo, int mode)
     m_molefracs_last.resize(m_nsp, -1.0);
     m_frot_298.resize(m_nsp);
     m_rotrelax.resize(m_nsp);
+    m_selfdiff.resize(m_nsp);
     m_cinternal.resize(m_nsp);
     m_astar.resize(m_nsp, m_nsp);
     m_bstar.resize(m_nsp, m_nsp);
@@ -483,7 +484,7 @@ void MultiTransport::updateThermal_T()
 
     double c = 1.2*GasConstant*m_temp;
     for (size_t k = 0; k < m_nsp; k++) {
-        m_bdiff(k,k) = c * m_visc[k] * m_astar(k,k)/m_mw[k];
+        m_selfdiff[k] = c * m_visc[k] * m_astar(k,k)/m_mw[k];
     }
 
     // Calculate the internal heat capacities by subtracting off the translational contributions
@@ -541,9 +542,10 @@ void MultiTransport::eval_L0010(span<const double> x)
         double wj = m_mw[j];
         double sum = 0.0;
         for (size_t i = 0; i < m_nsp; i++) {
+            double bdiff = (i == j) ? m_selfdiff[i] : m_bdiff(j,i);
             m_Lmatrix(i,j + m_nsp) = - prefactor * x[i] * xj * m_mw[i] *
                                      (1.2 * m_cstar(j,i) - 1.0) /
-                                     ((wj + m_mw[i]) * m_bdiff(j,i));
+                                     ((wj + m_mw[i]) * bdiff);
 
             // the next term is independent of "j";
             // need to do it for the "j,j" term
@@ -579,7 +581,8 @@ void MultiTransport::eval_L1010(span<const double> x)
         double sum = 0.0;
         for (size_t i = 0; i < m_nsp; i++) {
             double sumwij = m_mw[i] + m_mw[j];
-            double term1 = m_bdiff(i,j) * sumwij*sumwij;
+            double bdiff = (i == j) ? m_selfdiff[i] : m_bdiff(i,j);
+            double term1 = bdiff * sumwij*sumwij;
             double term2 = fourmj*m_astar(i,j)*(1.0 + fiveover3pi*
                 (constant3 + (m_crot[i]/m_rotrelax[i]))); //  see Eq. (12.125)
 
@@ -606,8 +609,9 @@ void MultiTransport::eval_L1001(span<const double> x)
             double sum = 0.0;
             for (size_t i = 0; i < m_nsp; i++) {
                 // see Eq. (12.127)
+                double bdiff = (i == j) ? m_selfdiff[i] : m_bdiff(j,i);
                 m_Lmatrix(i+m_nsp,j+2*m_nsp) = constant * m_astar(j,i) * x[i] /
-                                          ((m_mw[j] + m_mw[i]) * m_bdiff(j,i));
+                                          ((m_mw[j] + m_mw[i]) * bdiff);
                 sum += m_Lmatrix(i+m_nsp,j+2*m_nsp);
             }
             m_Lmatrix(j+m_nsp,j+2*m_nsp) += sum;
@@ -657,7 +661,7 @@ void MultiTransport::eval_L0101(span<const double> x)
             double sum = 0.0;
             for (size_t k = 0; k < m_nsp; k++) {
                 // see Eq. (12.131)
-                double diff_int = m_bdiff(i,k);
+                double diff_int = (k == i) ? m_selfdiff[i] : m_bdiff(i,k);
                 m_Lmatrix(k+2*m_nsp,i+2*m_nsp) = 0.0;
                 sum += x[k]/diff_int;
                 if (k != i) {
