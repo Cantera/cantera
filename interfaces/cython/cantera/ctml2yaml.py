@@ -641,10 +641,6 @@ class Phase:
         for node in phase_thermo:
             if node.tag == "site_density":
                 self.attribs["site-density"] = get_float_or_quantity(node)
-            elif node.tag == "density":
-                # 'density' is deprecated for electron-cloud phases and is not
-                # converted; other phase types don't use this field
-                pass
             elif node.tag == "tabulatedSpecies":
                 self.attribs["tabulated-species"] = node.get("name")
             elif node.tag == "tabulatedThermo":

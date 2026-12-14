@@ -431,6 +431,7 @@ A phase representing an electron cloud, such as conduction electrons in a metal,
 as {ct}`described here <MetalPhase>`.
 
 Additional fields:
+
 `density`
 : The density of the bulk metal. Deprecated and no longer used; the electron
   cloud has zero molar volume. To be removed after Cantera 4.0.

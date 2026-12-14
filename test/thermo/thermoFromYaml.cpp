@@ -437,6 +437,10 @@ TEST(ThermoFromYaml, MetalDeprecatedDensity)
     // warnings are fatal in this test suite
     EXPECT_THROW(newThermo("thermo-models.yaml", "Metal-deprecated-density"),
         CanteraError);
+    suppress_deprecation_warnings();
+    auto thermo = newThermo("thermo-models.yaml", "Metal-deprecated-density");
+    make_deprecation_warnings_fatal();
+    EXPECT_DOUBLE_EQ(thermo->molarVolume(), 0.0);
 }
 
 TEST(ThermoFromYaml, BinarySolutionTabulatedThermo)
