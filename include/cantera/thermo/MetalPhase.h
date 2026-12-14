@@ -116,11 +116,10 @@ public:
 
     void initThermo() override {
         if (m_input.hasKey("density")) {
-            warn_deprecated("MetalPhase::initThermo",
+            warn_deprecated("MetalPhase::initThermo", m_input["density"],
                 "The 'density' field for 'electron-cloud' phases is deprecated "
                 "and no longer affects the phase's properties; the molar volume "
                 "is zero. To be removed after Cantera 4.0.");
-            assignDensity(m_input.convert("density", "kg/m^3"));
         }
     }
 
