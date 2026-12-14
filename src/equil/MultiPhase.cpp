@@ -409,8 +409,7 @@ double MultiPhase::volume() const
 {
     double sum = 0;
     for (size_t i = 0; i < nPhases(); i++) {
-        double vol = 1.0/m_phase[i]->molarDensity();
-        sum += m_moles[i] * vol;
+        sum += m_moles[i] * m_phase[i]->molarVolume();
     }
     return sum;
 }
