@@ -1940,11 +1940,15 @@ class Sim1D:
             perturb a reaction rate constant, this function could be defined
             as::
 
+                multipliers = [
+                    sim.gas.multiplier(i) for i in range(sim.gas.n_reactions)
+                ]
+
                 def perturb(sim, i, dp):
-                    sim.gas.set_multiplier(1+dp, i)
+                    sim.gas.set_multiplier(multipliers[i] * (1 + dp), i)
 
             Calling ``perturb(sim, i, 0)`` should restore that parameter to its
-            default value.
+            original value.
         :param n_params:
             The length of the vector of sensitivity parameters
         :param dgdx:
