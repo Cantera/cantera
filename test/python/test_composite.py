@@ -248,6 +248,31 @@ class TestSolutionArray:
         arr = ct.SolutionArray(gas, states=states)
         assert arr.shape == (3, 5) # shape is based on numpy conversion
 
+    def test_plasma_electron_temperature(self):
+        # Regression test for https://github.com/Cantera/cantera/issues/2119
+        plasma = ct.Solution("oxygen-plasma.yaml", "isotropic-electron-energy-plasma",
+                             transport_model=None)
+        plasma.TPX = 300, ct.one_atm, "O2:0.99, E:0.01"
+        Te_list = [plasma.Te, 4000., 10000., 7000., 25000.]
+        T_list = [300., 3000., 3050., 3100., 3150.]
+        states = ct.SolutionArray(plasma, 1, extra={"t": [0.0]})
+        for k in range(1, len(Te_list)):
+            plasma.TPX = T_list[k], ct.one_atm, "O2:0.99, E:0.01"
+            plasma.Te = Te_list[k]
+            states.append(plasma.state, t=float(k))
+
+        assert states.T == approx(T_list)
+        assert states.Te == approx(Te_list)
+        # slices refer to the stored electron temperatures
+        assert states[1:4].Te == approx(Te_list[1:4])
+
+        # updating the gas state of one entry keeps all electron temperatures
+        sub = states[2:3]
+        sub.TP = 3200., ct.one_atm
+        T_list[2] = 3200.
+        assert states.T == approx(T_list)
+        assert states.Te == approx(Te_list)
+
     def test_slice_twice(self, gas):
         T_list = np.linspace(300, 1000, 8)
         gas.TPX = T_list[0], ct.one_atm, {"H2": 1.}
