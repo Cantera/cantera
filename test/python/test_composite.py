@@ -4,6 +4,7 @@ import pickle
 import pytest
 from pytest import approx
 import re
+import weakref
 from ruamel import yaml
 
 import cantera as ct
@@ -227,22 +228,39 @@ class TestEmptyEdgeCases:
             ct.Transport()
 
 
-@pytest.mark.parametrize("factory", [
-    lambda: ct.Solution("h2o2.yaml"),
-    lambda: ct.IdealGasReactor(ct.Solution("h2o2.yaml")),
-    lambda: ct.Interface("ptcombust.yaml", "Pt_surf"),
-], ids=["Solution", "Reactor", "Interface"])
-def test_freed_without_gc(factory):
-    # A reference cycle would keep the C++ objects alive until the next GC pass, which
-    # is not triggered by the (Python-invisible) memory these objects own.
-    gc.collect()
-    gc.disable()
-    try:
-        obj = factory()
-        del obj
-        assert gc.collect() == 0
-    finally:
-        gc.enable()
+class TestSolutionMemoryManagement:
+    @pytest.mark.parametrize("factory", [
+        lambda: ct.Solution("h2o2.yaml"),
+        lambda: ct.IdealGasReactor(ct.Solution("h2o2.yaml")),
+        lambda: ct.Interface("ptcombust.yaml", "Pt_surf"),
+    ], ids=["Solution", "Reactor", "Interface"])
+    def test_freed_without_gc(self, factory):
+        # A reference cycle would keep the C++ objects alive until the next GC pass, which
+        # is not triggered by the (Python-invisible) memory these objects own.
+        gc.collect()
+        gc.disable()
+        try:
+            obj = factory()
+            del obj
+            assert gc.collect() == 0
+        finally:
+            gc.enable()
+
+    def test_species_slice_keeps_original_wrapper(self):
+        # The C++ Solution holds a borrowed pointer to the original Python object, which
+        # is used to look up the Python object when only the C++ object is available
+        class WeakrefableSolution(ct.Solution):
+            pass
+
+        gas = WeakrefableSolution("h2o2.yaml")
+        original = weakref.ref(gas)
+        view = gas["H2", "O2"]
+        del gas
+        gc.collect()
+
+        assert original() is not None
+        reactor = ct.IdealGasReactor(view, clone=False)
+        assert reactor.phase is original()
 
 
 class TestSolutionArray:
