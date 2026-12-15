@@ -6,6 +6,7 @@ import pytest
 from pytest import approx
 import sys
 import textwrap
+import weakref
 
 import cantera as ct
 from .utilities import load_yaml
@@ -2194,6 +2195,32 @@ class TestExtensible3:
 
         rxn2 = self.gas.reaction(self.gas.n_reactions - 1)
         assert id(rate) == id(rxn.rate) == id(rxn2.rate)
+
+    def test_evaluation_via_slice(self):
+        # ExtensibleRateData.update is always passed the original Solution object, even
+        # when rates are evaluated using a slice, so the slice needs to keep it alive
+        class WeakrefableSolution(ct.Solution):
+            pass
+
+        gas = WeakrefableSolution("h2o2.yaml", transport_model=None)
+        rate = UserRate2()
+        rate.A = 200
+        rate.length = 4
+        rate.Ta = 500
+        gas.add_reaction(ct.Reaction(equation="H2 + OH = H2O + H", rate=rate))
+        original = weakref.ref(gas)
+        view = gas["H2", "OH"]
+
+        def kf(T):
+            return rate.A * (rate.length / 2.0)**2 * np.exp(-rate.Ta / T)
+
+        assert view.forward_rate_constants[-1] == approx(kf(view.T))
+        del gas
+        gc.collect()
+        assert original() is not None
+
+        view.TP = 1200, ct.one_atm
+        assert view.forward_rate_constants[-1] == approx(kf(1200))
 
     def test_interface_adjacent(self):
         # Phases adjacent to an interface automatically are initialized slightly

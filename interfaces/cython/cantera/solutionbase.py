@@ -112,6 +112,9 @@ class _SolutionBase:
         if origin is not None:
             other = cython.cast(_SolutionBase, origin, typecheck=True)
             _assign_Solution(self, other._base, False, weak=False, hold=False)
+            # The shared C++ Solution holds a borrowed pointer to the original Python
+            # object, so that object needs to outlive any slices
+            self.parent = other.parent if other.parent is not None else other
             self.thermo_basis = other.thermo_basis
             self._selected_species = other._selected_species.copy()
             self._adjacent = other._adjacent
