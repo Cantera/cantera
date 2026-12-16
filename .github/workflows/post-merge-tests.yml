@@ -1,11 +1,6 @@
 name: Post-merge Tests
 on:
   workflow_dispatch:  # allow manual triggering of this workflow
-    inputs:
-      outgoing_ref:
-        description: "The ref to be built. Can be a tag, commit hash, or branch name"
-        required: true
-        default: "main"
   push:
     # Run when the main branch is pushed to
     branches:
