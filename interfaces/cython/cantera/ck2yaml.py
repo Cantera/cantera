@@ -721,28 +721,6 @@ def fortFloat(s):
     return float(s.strip().lower().replace('d', 'e').replace('e ', 'e+'))
 
 
-def get_index(seq, value):
-    """
-    Find the first location in *seq* which contains a case-insensitive,
-    whitespace-insensitive match for *value*. Returns *None* if no match is
-    found.
-    """
-    if isinstance(seq, str):
-        seq = seq.split()
-    value = value.lower().strip()
-    for i, item in enumerate(seq):
-        if item.lower() == value:
-            return i
-    return None
-
-
-def contains(seq, value):
-    if isinstance(seq, str):
-        return value.lower() in seq.lower()
-    else:
-        return get_index(seq, value) is not None
-
-
 class Surface:
     def __init__(self, name, site_density):
         self.name = name
@@ -1306,160 +1284,159 @@ class Parser:
         for line in lines[1:]:
             if not line.strip():
                 continue
-            tokens = line.split('/')
-            parsed = False
+            fields = line.split('/')
+            if len(fields) % 2 == 0:
+                logger.error(self.entry("reaction") + f"Unparsable line: '{line}'.")
+                continue
 
-            if 'stick' in line.lower():
-                parsed = True
-                is_sticking = True
+            # A line holds any number of keywords, each directly followed by its
+            # value between slashes, as in "LOW /1.0E+20 -1.0 0.0/ AR /0.7/". Any
+            # other word, including those after the last slash, must be one of the
+            # flags DUP, DUPLICATE, STICK, MWON or MWOFF.
+            for i in range(0, len(fields), 2):
+                words = fields[i].split()
+                keyword = None
+                if i + 1 < len(fields):
+                    if not words:
+                        logger.error(self.entry("reaction") +
+                                     f"Missing keyword before '/{fields[i + 1]}/'.")
+                        continue
+                    keyword = words.pop()
+                    tokens = fields[i + 1].split()
 
-            if 'mwon' in line.lower():
-                parsed = True
-                motz_wise = True
+                for flag in words:
+                    if flag.lower() in ('dup', 'duplicate'):
+                        # Duplicate reaction
+                        reaction.duplicate = True
+                    elif flag.lower() == 'stick':
+                        is_sticking = True
+                    elif flag.lower() == 'mwon':
+                        motz_wise = True
+                    elif flag.lower() == 'mwoff':
+                        motz_wise = False
+                    elif len(fields) == 1:
+                        # No keyword on this line, so it is not auxiliary data
+                        logger.error(self.entry("reaction") +
+                                     f"Unparsable line: '{line}'.")
+                        break
+                    else:
+                        logger.error(self.entry("reaction") +
+                                     f"Unrecognized keyword '{flag}'.")
 
-            if 'mwoff' in line.lower():
-                parsed = True
-                motz_wise = False
+                if keyword is None:
+                    continue
 
-            if 'dup' in line.lower():
-                # Duplicate reaction
-                parsed = True
-                reaction.duplicate = True
-
-            if 'low' in line.lower():
-                # Low-pressure-limit Arrhenius parameters for "falloff" reaction
-                parsed = True
-                tokens = tokens[1].split()
-                low_rate = Arrhenius(
-                    A=(float(tokens[0].strip()), klow_units),
-                    b=float(tokens[1].strip()),
-                    Ea=(float(tokens[2].strip()), energy_units),
-                    parser=self
-                )
-
-            elif 'high' in line.lower():
-                # High-pressure-limit Arrhenius parameters for "chemically
-                # activated" reaction
-                parsed = True
-                tokens = tokens[1].split()
-                high_rate = Arrhenius(
-                    A=(float(tokens[0].strip()), kunits),
-                    b=float(tokens[1].strip()),
-                    Ea=(float(tokens[2].strip()), energy_units),
-                    parser=self
-                )
-                # Need to fix units on the base reaction:
-                arrhenius.A = (arrhenius.A[0], klow_units)
-
-            elif 'rev' in line.lower():
-                parsed = True
-                reaction.reversible = False
-                tokens = tokens[1].split()
-                # If the A factor in the rev line is zero, don't create the reverse reaction
-                if float(tokens[0].strip()) != 0.0:
-                    # Create a reaction proceeding in the opposite direction
-                    revReaction = Reaction(reactants=reaction.products,
-                                           products=reaction.reactants,
-                                           third_body=reaction.third_body,
-                                           reversible=False)
-
-                    rev_rate = Arrhenius(
+                if keyword.lower() == 'low':
+                    # Low-pressure-limit Arrhenius parameters for "falloff" reaction
+                    low_rate = Arrhenius(
                         A=(float(tokens[0].strip()), klow_units),
                         b=float(tokens[1].strip()),
                         Ea=(float(tokens[2].strip()), energy_units),
                         parser=self
                     )
-                    if third_body:
-                        revReaction.kinetics = ThreeBody(rev_rate)
-                    elif surface:
-                        revReaction.kinetics = SurfaceRate(
-                            rate=rev_rate, coverages=[], is_sticking=False,
-                            motz_wise=None, quantity_units=quantity_units)
+
+                elif keyword.lower() == 'high':
+                    # High-pressure-limit Arrhenius parameters for "chemically
+                    # activated" reaction
+                    high_rate = Arrhenius(
+                        A=(float(tokens[0].strip()), kunits),
+                        b=float(tokens[1].strip()),
+                        Ea=(float(tokens[2].strip()), energy_units),
+                        parser=self
+                    )
+                    # Need to fix units on the base reaction:
+                    arrhenius.A = (arrhenius.A[0], klow_units)
+
+                elif keyword.lower() == 'rev':
+                    reaction.reversible = False
+                    # If the A factor in the rev line is zero, don't create the reverse
+                    # reaction
+                    if float(tokens[0].strip()) != 0.0:
+                        # Create a reaction proceeding in the opposite direction
+                        revReaction = Reaction(reactants=reaction.products,
+                                               products=reaction.reactants,
+                                               third_body=reaction.third_body,
+                                               reversible=False)
+
+                        rev_rate = Arrhenius(
+                            A=(float(tokens[0].strip()), klow_units),
+                            b=float(tokens[1].strip()),
+                            Ea=(float(tokens[2].strip()), energy_units),
+                            parser=self
+                        )
+                        if third_body:
+                            revReaction.kinetics = ThreeBody(rev_rate)
+                        elif surface:
+                            revReaction.kinetics = SurfaceRate(
+                                rate=rev_rate, coverages=[], is_sticking=False,
+                                motz_wise=None, quantity_units=quantity_units)
+                        else:
+                            revReaction.kinetics = ElementaryRate(rev_rate)
+
+                elif keyword.lower() == 'ford':
+                    reaction.forward_orders[tokens[0].strip()] = float(tokens[1])
+
+                elif keyword.lower() == 'troe':
+                    # Troe falloff parameters
+                    falloff = Troe(A=float(tokens[0].strip()),
+                                   T3=float(tokens[1].strip()),
+                                   T1=float(tokens[2].strip()),
+                                   T2=(float(tokens[3].strip()) if len(tokens) > 3
+                                       else None))
+                elif keyword.lower() == 'sri':
+                    # SRI falloff parameters
+                    A = float(tokens[0].strip())
+                    B = float(tokens[1].strip())
+                    C = float(tokens[2].strip())
+                    try:
+                        D = float(tokens[3].strip())
+                        E = float(tokens[4].strip())
+                    except (IndexError, ValueError):
+                        D = None
+                        E = None
+
+                    if D is None or E is None:
+                        falloff = Sri(A=A, B=B, C=C)
                     else:
-                        revReaction.kinetics = ElementaryRate(rev_rate)
+                        falloff = Sri(A=A, B=B, C=C, D=D, E=E)
 
-            elif 'ford' in line.lower():
-                parsed = True
-                tokens = tokens[1].split()
-                reaction.forward_orders[tokens[0].strip()] = float(tokens[1])
+                elif keyword.lower() == 'cov':
+                    C = tokens
+                    coverages.append(
+                        [C[0], fortFloat(C[1]), fortFloat(C[2]), fortFloat(C[3])])
 
-            elif 'troe' in line.lower():
-                # Troe falloff parameters
-                parsed = True
-                tokens = tokens[1].split()
-                falloff = Troe(A=float(tokens[0].strip()),
-                               T3=float(tokens[1].strip()),
-                               T1=float(tokens[2].strip()),
-                               T2=float(tokens[3].strip()) if len(tokens) > 3 else None)
-            elif 'sri' in line.lower():
-                # SRI falloff parameters
-                parsed = True
-                tokens = tokens[1].split()
-                A = float(tokens[0].strip())
-                B = float(tokens[1].strip())
-                C = float(tokens[2].strip())
-                try:
-                    D = float(tokens[3].strip())
-                    E = float(tokens[4].strip())
-                except (IndexError, ValueError):
-                    D = None
-                    E = None
+                elif keyword.lower() == 'tcheb':
+                    Tmin = float(tokens[0].strip())
+                    Tmax = float(tokens[1].strip())
 
-                if D is None or E is None:
-                    falloff = Sri(A=A, B=B, C=C)
+                elif keyword.lower() == 'pcheb':
+                    Pmin = (float(tokens[0].strip()), 'atm')
+                    Pmax = (float(tokens[1].strip()), 'atm')
+
+                elif keyword.lower() == 'cheb':
+                    # Chebyshev parameters
+                    if degreeT is None or degreeP is None:
+                        degreeT = int(float(tokens[0].strip()))
+                        degreeP = int(float(tokens[1].strip()))
+                        cheb_coeffs.extend([float(t.strip()) for t in tokens[2:]])
+                    else:
+                        cheb_coeffs.extend([float(t.strip()) for t in tokens])
+
+                elif keyword.lower() == 'plog':
+                    # Pressure-dependent Arrhenius parameters
+                    third_body = False # strip optional third-body collider
+                    pdep_arrhenius.append([float(tokens[0].strip()), Arrhenius(
+                        A=(float(tokens[1].strip()), kunits),
+                        b=float(tokens[2].strip()),
+                        Ea=(float(tokens[3].strip()), energy_units),
+                        parser=self
+                    )])
+                elif keyword in self.species_dict:
+                    # Collider efficiency
+                    efficiencies[keyword] = float(tokens[0].strip())
                 else:
-                    falloff = Sri(A=A, B=B, C=C, D=D, E=E)
-
-            elif 'cov' in line.lower():
-                parsed = True
-                C = tokens[1].split()
-                coverages.append(
-                    [C[0], fortFloat(C[1]), fortFloat(C[2]), fortFloat(C[3])])
-
-            elif 'cheb' in line.lower():
-                # Chebyshev parameters
-                parsed = True
-                tokens = [t.strip() for t in tokens]
-                if contains(tokens, 'TCHEB'):
-                    index = get_index(tokens, 'TCHEB')
-                    tokens2 = tokens[index+1].split()
-                    Tmin = float(tokens2[0].strip())
-                    Tmax = float(tokens2[1].strip())
-                if contains(tokens, 'PCHEB'):
-                    index = get_index(tokens, 'PCHEB')
-                    tokens2 = tokens[index+1].split()
-                    Pmin = (float(tokens2[0].strip()), 'atm')
-                    Pmax = (float(tokens2[1].strip()), 'atm')
-                if contains(tokens, 'TCHEB') or contains(tokens, 'PCHEB'):
-                    pass
-                elif degreeT is None or degreeP is None:
-                    tokens2 = tokens[1].split()
-                    degreeT = int(float(tokens2[0].strip()))
-                    degreeP = int(float(tokens2[1].strip()))
-                    cheb_coeffs.extend([float(t.strip()) for t in tokens2[2:]])
-                else:
-                    tokens2 = tokens[1].split()
-                    cheb_coeffs.extend([float(t.strip()) for t in tokens2])
-
-            elif 'plog' in line.lower():
-                # Pressure-dependent Arrhenius parameters
-                parsed = True
-                third_body = False # strip optional third-body collider
-                tokens = tokens[1].split()
-                pdep_arrhenius.append([float(tokens[0].strip()), Arrhenius(
-                    A=(float(tokens[1].strip()), kunits),
-                    b=float(tokens[2].strip()),
-                    Ea=(float(tokens[3].strip()), energy_units),
-                    parser=self
-                )])
-            elif len(tokens) >= 2:
-                # Assume a list of collider efficiencies
-                parsed = True
-                for collider, efficiency in zip(tokens[0::2], tokens[1::2]):
-                    efficiencies[collider.strip()] = float(efficiency.strip())
-
-            if not parsed:
-                logger.error(self.entry("reaction") + f"Unparsable line: '{line}'.")
+                    logger.error(self.entry("reaction") +
+                                 f"Unrecognized keyword '{keyword}'.")
 
         # Decide which kinetics to keep and store them on the reaction object.
         # At most one of the special cases should be true
