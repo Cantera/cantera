@@ -1,62 +1,170 @@
-name: Packaging Tests
+name: Build Python packages
+
 on:
-  workflow_dispatch:  # allow manual triggering of this workflow
-    inputs:
-      outgoing_ref:
-        description: "The ref to be built. Can be a tag, commit hash, or branch name"
-        required: true
-        default: "main"
-      upload_to_pypi:
-        description: "Try to upload wheels and sdist to PyPI after building"
-        required: false
-        default: "false"
   push:
-    # Run on tags that look like releases
-    tags:
-      - v*
-    # Run when main is pushed to
-    branches:
-      - main
-  pull_request:
-    # Run on pull requests when this file is modified
-    branches:
-      - main
-    paths:
-      - .github/workflows/packaging.yml
+    branches: [main]
+    tags: ["**"]
 
 permissions: {}
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
 jobs:
-  build-packages:
-    name: Trigger building packages from external repos
+  sdist:
+    name: Build the sdist
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      filename: ${{ steps.build.outputs.filename }}
     steps:
-      - name: Set up the job
-        id: setup
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Set up Pixi
+        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+        with:
+          environments: wheel
+          cache: false
+      - name: Build the sdist
+        id: build
         run: |
-          if [ -n "${OUTGOING_REF}" ]; then
-            echo "REF=${OUTGOING_REF}" >> $GITHUB_OUTPUT
-          else
-            echo "REF=${GITHUB_REF}" >> $GITHUB_OUTPUT
-          fi
-          if [ -n "${UPLOAD_TO_PYPI}" ]; then
-            echo "UPLOAD_TO_PYPI=${UPLOAD_TO_PYPI}" >> $GITHUB_OUTPUT
-          elif [[ "${GITHUB_REF}" == refs/tags* ]]; then
-            echo "UPLOAD_TO_PYPI=true" >> $GITHUB_OUTPUT
-          else
-            echo "UPLOAD_TO_PYPI=false" >> $GITHUB_OUTPUT
-          fi
+          pixi run -e wheel sdist
+          cd build/python_sdist/dist
+          echo "filename=$(basename -- *.tar.gz)" >> "$GITHUB_OUTPUT"
+      - name: Archive the sdist
+        uses: actions/upload-artifact@v7
+        with:
+          path: build/python_sdist/dist/*.tar.gz
+          name: cibw-sdist
+          if-no-files-found: error
+      - name: Show sdist contents and metadata
+        working-directory: build/python_sdist/dist
+        run: |
+          {
+            echo '<details><summary>SDist contents</summary>'
+            echo
+            tar -tzf *.tar.gz | sort | sed 's/^/    /'
+            echo '</details>'
+            echo '<details><summary>Metadata</summary>'
+            echo
+            tar -xOzf *.tar.gz --wildcards '*/PKG-INFO' | sed 's/^/    /'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build-wheels:
+    name: Build wheels on ${{ matrix.os }} (${{ matrix.arch }})
+    needs: sdist
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+          - os: ubuntu-24.04
+            arch: x86_64
+          - os: windows-2025
+            arch: AMD64
+            boost-arch: x86
+            boost-toolset: msvc
+            boost-platform-version: "2025"
+          - os: macos-15
+            arch: arm64
+            boost-arch: aarch64
+            boost-toolset: clang
+            boost-platform-version: "15"
+    steps:
+      # Use the tests and build scripts from the same commit as the sdist.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            test
+            interfaces/python_sdist
+            platform/ci_support/pypi
+      - uses: actions/download-artifact@v8
+        with:
+          name: cibw-sdist
+          path: dist
+
+      # The custom manylinux images already contain all native dependencies.
+      - name: Install Boost
+        if: runner.os != 'Linux'
+        id: boost
+        uses: MarkusJx/install-boost@f9d34f6fe427b8f2ae424d7bf2a3ebccb0dae5a3 # v2.6.0
+        with:
+          boost_version: "1.88.0"
+          boost_install_dir: ${{ runner.temp }}
+          toolset: ${{ matrix.boost-toolset }}
+          platform_version: ${{ matrix.boost-platform-version }}
+          arch: ${{ matrix.boost-arch }}
+      - name: Install uv
+        if: runner.os != 'Linux'
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      # Both caches are restricted to main. Tag builds never use these artifacts.
+      - name: Cache native dependencies
+        if: runner.os != 'Linux' && github.ref == 'refs/heads/main'
+        uses: actions/cache@v6 # zizmor: ignore[cache-poisoning]
+        with:
+          key: native-${{ matrix.os }}-${{ matrix.arch }}-${{ hashFiles('platform/ci_support/pypi/build_dependencies.py', 'platform/ci_support/pypi/dependencies.toml') }}
+          path: build/cache
+      - name: Build native dependencies
+        if: runner.os != 'Linux'
+        shell: bash
         env:
-          OUTGOING_REF: ${{ github.event.inputs.outgoing_ref }}
-          UPLOAD_TO_PYPI: ${{ github.event.inputs.upload_to_pypi }}
-          GITHUB_REF: ${{ github.ref }}
-      - name: Trigger PyPI/Wheel builds
-        run: >
-          gh workflow run -R cantera/pypi-packages
-          python-package.yml
-          -f incoming_ref=${REF}
-          -f upload=${UPLOAD_TO_PYPI}
+          BOOST_ROOT: ${{ steps.boost.outputs.BOOST_ROOT }}
+        run: |
+          # Use forward slashes for cibuildwheel on Windows.
+          echo "Boost_ROOT=${BOOST_ROOT//\\//}" >> "$GITHUB_ENV"
+          uv run platform/ci_support/pypi/build_dependencies.py build
+
+      - name: Cache cibuildwheel tools
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache@v6 # zizmor: ignore[cache-poisoning]
+        with:
+          path: ${{ runner.temp }}/cibw-cache
+          key: cibw-${{ matrix.os }}-${{ matrix.arch }}-${{ hashFiles('interfaces/python_sdist/pyproject.toml.in') }}
+          restore-keys: |
+            cibw-${{ matrix.os }}-${{ matrix.arch }}-
+      - name: Build and test wheels from the sdist
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        with:
+          package-dir: ./dist/${{ needs.sdist.outputs.filename }}
         env:
-          GITHUB_TOKEN: ${{ secrets.PYPI_PACKAGE_PAT }}
-          REF: ${{ steps.setup.outputs.REF }}
-          UPLOAD_TO_PYPI: ${{ steps.setup.outputs.UPLOAD_TO_PYPI }}
+          CIBW_ARCHS: ${{ matrix.arch }}
+          CIBW_CACHE_PATH: ${{ runner.temp }}/cibw-cache
+          CANTERA_TEST_DIR: ${{ github.workspace }}
+          CIBW_ENVIRONMENT_LINUX: CT_SKIP_SLOW=1 CANTERA_TEST_DIR=/host${{ github.workspace }}
+          CIBW_ENVIRONMENT_WINDOWS: CT_SKIP_SLOW=1 CMAKE_BUILD_PARALLEL_LEVEL=4
+          CIBW_ENVIRONMENT_MACOS: CT_SKIP_SLOW=1
+      - name: Archive the wheels
+        uses: actions/upload-artifact@v7
+        with:
+          name: cibw-wheels-${{ matrix.os }}-${{ matrix.arch }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  publish:
+    name: Publish distributions to PyPI
+    needs: [sdist, build-wheels]
+    if: github.repository == 'Cantera/cantera' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: cibw-*
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
