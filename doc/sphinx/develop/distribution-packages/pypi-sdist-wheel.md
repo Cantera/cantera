@@ -142,11 +142,17 @@ Steps 3 and 4 are set up in the `interfaces/python_sdist/cantera/CMakeLists.txt`
 ## Building wheels in GitHub Actions
 
 The [Build Python packages workflow](https://github.com/Cantera/cantera/actions/workflows/packaging.yml)
-runs on pushes to `main` and all tags. It builds one sdist and uploads it as
+runs on pushes to `main` and `v*` tags. It also runs on pull requests to `main` that
+change the workflow or files under `interfaces/python_sdist/` or
+`platform/ci_support/pypi/`. This includes the sdist template at
+`interfaces/python_sdist/pyproject.toml.in`.
+
+The workflow builds one sdist and uploads it as
 `cibw-sdist`. Each wheel job downloads that archive and runs `cibuildwheel` with the
 configuration from `interfaces/python_sdist/pyproject.toml.in`. The job runs the Python
 tests from the same commit against each installed wheel. Download the
 `cibw-wheels-*` artifacts from the workflow run to inspect or test them locally.
+The `wasm32` matrix target builds the [Pyodide wheels](pyodide-wheel).
 
 Linux builds for x86-64 and ARM64 use Cantera's
 [custom manylinux images](https://github.com/Cantera/cantera-base-manylinux),
@@ -165,34 +171,40 @@ uv run platform/ci_support/pypi/build_dependencies.py build
 ```
 
 The script uses Python 3.12 or newer and installs CMake 4.4 in its own environment.
-Edit `platform/ci_support/pypi/dependencies.toml` to change library versions.
-The script downloads archives concurrently and installs libraries in dependency
-order under `build/cache/<name>/<version>`. It prints the environment variables to
-set in your shell before building wheels. In Actions it writes them to `GITHUB_ENV`.
+Each entry in `platform/ci_support/pypi/dependencies.toml` specifies a version,
+a download URL and a SHA-256 digest. Update the digest whenever the archive changes.
+The script downloads archives concurrently, verifies their hashes and installs the
+libraries in dependency order under `build/cache/<name>/<version>`. It prints the
+environment variables to set in your shell before building wheels. In Actions
+it writes them to `GITHUB_ENV`.
 
 The script reuses completed installations while the script, configuration, platform,
 CMake version and build settings match. Rebuilding HDF5 also rebuilds HighFive.
-If a build fails, check the log for the temporary directory containing the sources
-and build files. Successful builds remove their temporary directories.
+CMake and compiler output appears in the **Build native dependencies** step log.
+On failure the script prints the working directory and leaves it in place for
+local debugging. On GitHub-hosted runners that directory disappears when the job
+ends. Successful builds remove their temporary directories.
 
 ## Publishing the sdist and wheels
 
-Only release tags matching `v*` in `Cantera/cantera` start the publishing job.
-Tag builds bypass the native dependency and `cibuildwheel` caches. After all wheel
-jobs pass, download and test the artifacts before approving the `pypi` deployment.
-The publishing job uploads those same artifacts to PyPI. To retry a failed build,
-open the original workflow run and re-run the failed jobs.
+Pushing a `v*` release tag to `Cantera/cantera` starts a PyPI release. Manual runs
+default to `none`, which builds and tests the packages and saves them as workflow
+artifacts without publishing to either index, even when you select a release tag.
+Choose `testpypi` to test an upload or `pypi` to publish an existing `v*` release tag.
+Pull requests and pushes to `main` only build artifacts.
 
-Before the first release from this workflow, configure required reviewers for the `pypi` GitHub
-environment and register the following trusted publisher for the Cantera project
-on PyPI.
+To publish an existing release with the GitHub CLI, replace `vX.Y.Z` with its tag.
 
-| Setting | Value |
-| --- | --- |
-| Owner | `Cantera` |
-| Repository | `cantera` |
-| Workflow filename | `packaging.yml` |
-| Environment | `pypi` |
+```sh
+gh workflow run packaging.yml --repo Cantera/cantera --ref vX.Y.Z -f upload=pypi
+```
+
+Tag builds and manual runs bypass caches to prevent a compromised cache entry
+from altering the release artifacts through [cache poisoning](https://docs.zizmor.sh/audits/#cache-poisoning).
+All five wheel targets must pass before the workflow uploads the sdist, native wheels
+and Pyodide wheels to the selected index. Download and test those artifacts before
+approving the `pypi` deployment. To retry a failed build, open the original workflow
+run and re-run the failed jobs.
 
 ## Tips
 

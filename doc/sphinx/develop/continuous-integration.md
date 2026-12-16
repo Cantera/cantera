@@ -9,7 +9,9 @@ All the workflows that run on GitHub Actions are in the `.github/workflows` fold
 - `linters.yml`: Has actions that check that code is formatted correctly. Runs on every push for a pull request, and every commit to `main`.
 - `main.yml`: Has actions that run the test suite to avoid unexpected changes in behavior. Runs on every push for a pull request, and every commit to `main`.
 - `packaging.yml` builds and tests [Python packages](distribution-packages/pypi-sdist-wheel)
-  on pushes to `main` and all tags. Only release tags matching `v*` can publish to PyPI.
+  on pushes to `main` and `v*` tags, on manual runs, and on pull requests to
+  `main` that change the workflow, `interfaces/python_sdist/` or
+  `platform/ci_support/pypi/`. Only `v*` release tags can publish to PyPI.
 - `post-merge-tests.yml`: Has actions that take a long time to run, or that run the test suite on less commonly-used platforms. Runs on every commit to `main`.
 - `zizmor.yml`: Has an action to run [zizmor](https://woodruffw.github.io/zizmor/), a program that statically checks workflow files for best-practices. Runs on every push for a pull request, and every commit to `main`.
 

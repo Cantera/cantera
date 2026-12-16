@@ -31,7 +31,7 @@ build/pyodide_dist/
 The Pyodide build uses the dedicated `pyodide` Pixi environment in `pixi.toml`.
 At minimum, this environment needs:
 
-- Python 3.13
+- Python 3.14
 - SCons
 - `pyodide-build`
 - `build`
@@ -57,7 +57,7 @@ pixi run -e pyodide scons pyodide-wheel
 This creates a wheel named something like:
 
 ```text
-build/pyodide_dist/cantera-<version>-cp313-cp313-pyodide_<abi>_wasm32.whl
+build/pyodide_dist/cantera-<version>-cp314-cp314-pyemscripten_2026_0_wasm32.whl
 ```
 
 ## Local Testing
@@ -75,15 +75,16 @@ pixi run -e pyodide .pyodide-venv/bin/python samples/python/thermo/rankine.py
 To run other examples, you may need to install additional packages like Matplotlib
 and Pandas in this venv.
 
-## CI Job and Artifacts
+## CI Build and Publication
 
-The `pyodide-wheel` CI job in `.github/workflows/main.yml` does the following:
+The `build-wheels` matrix in `.github/workflows/packaging.yml` includes a `wasm32`
+target that uses the same sdist as the native targets. It installs Boost headers on
+the Ubuntu runner and sets `CIBW_PLATFORM=pyodide` so `cibuildwheel` builds and tests
+wheels for each supported Python version.
 
-1. Builds the Pyodide wheel via `scons pyodide-wheel`.
-2. Creates a Pyodide virtual environment.
-3. Installs the built wheel.
-4. Uploads the wheel as a GitHub artifact (`cantera-wheel-pyodide`).
-5. Runs the Python unit test suite using Pyodide.
+The workflow uploads the wheels as `cibw-wheels-ubuntu-24.04-wasm32`. Once every
+matrix target passes, the publishing job includes the Pyodide wheels alongside the
+native wheels and sdist on the selected package index.
 
 ## Common Pitfalls
 
