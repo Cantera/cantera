@@ -26,7 +26,7 @@ import httpx2
 
 SCRIPT = Path(__file__).resolve()
 CONFIG = SCRIPT.with_name("dependencies.toml")
-VERSION_KEYS = (
+SOURCE_NAMES = (
     "hdf5",
     "libaec",
     "zlib",
@@ -39,36 +39,55 @@ VERSION_KEYS = (
 MARKER = ".build-complete.json"
 
 
-def load_versions(path: Path = CONFIG) -> dict[str, str]:
-    versions = tomllib.loads(path.read_text(encoding="utf-8")).get("versions", {})
-    if not isinstance(versions, dict):
-        raise TypeError(f"{path}: versions must be a TOML table")
-    for name in VERSION_KEYS:
-        value = versions.get(name)
-        if not isinstance(value, str) or not re.fullmatch(
-            r"[0-9]+(?:\.[0-9]+)+", value
+@dataclass(frozen=True)
+class Source:
+    version: str
+    sha256: str
+    url: str
+
+    @property
+    def filename(self) -> str:
+        return self.url.rsplit("/", 1)[-1]
+
+
+def load_sources(path: Path = CONFIG) -> dict[str, Source]:
+    config = tomllib.loads(path.read_text(encoding="utf-8"))
+    sources = {}
+    for name in SOURCE_NAMES:
+        entry = config.get(name)
+        if not isinstance(entry, dict):
+            raise ValueError(f"{path}: missing [{name}] table")
+        version = entry.get("version")
+        if not isinstance(version, str) or not re.fullmatch(
+            r"[0-9]+(?:\.[0-9]+)+", version
         ):
-            raise ValueError(
-                f"{path}: versions.{name} must be a dotted numeric version string"
-            )
-    return versions
+            raise ValueError(f"{path}: invalid {name}.version")
+        sha256 = entry.get("sha256")
+        if not isinstance(sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", sha256):
+            raise ValueError(f"{path}: invalid {name}.sha256")
+        url = entry.get("url")
+        if not isinstance(url, str) or not url.startswith("https://"):
+            raise ValueError(f"{path}: invalid {name}.url")
+        sources[name] = Source(version, sha256, url.replace("{version}", version))
+    return sources
 
 
 @dataclass(frozen=True)
 class Dependency:
     name: str
-    url: str
+    source: Source
     prefix: Path
     options: tuple[str, ...]
+    extra_sources: tuple[Source, ...] = ()
 
 
-def hdf5_dependency(versions: dict[str, str], prefix: Path) -> Dependency:
-    hdf5 = versions["hdf5"]
-    libaec = versions["libaec"]
-    zlib = versions["zlib"]
+def hdf5_dependency(sources: dict[str, Source], prefix: Path) -> Dependency:
+    libaec = sources["libaec"]
+    zlib = sources["zlib"]
     return Dependency(
         name="hdf5",
-        url=f"https://github.com/HDFGroup/hdf5/releases/download/hdf5_{hdf5}/hdf5-{hdf5}.tar.gz",
+        source=sources["hdf5"],
+        extra_sources=(zlib, libaec),
         prefix=prefix,
         options=(
             "-DHDF5_ENABLE_Z_LIB_SUPPORT:BOOL=ON",
@@ -78,22 +97,20 @@ def hdf5_dependency(versions: dict[str, str], prefix: Path) -> Dependency:
             "-DBUILD_TESTING:BOOL=OFF",
             "-DHDF5_ALLOW_EXTERNAL_SUPPORT:STRING=TGZ",
             "-DZLIB_PACKAGE_NAME:STRING=zlib",
-            f"-DZLIB_TGZ_NAME:STRING=zlib-{zlib}.tar.gz",
-            f"-DZLIB_TGZ_ORIGPATH:STRING=https://github.com/madler/zlib/releases/download/v{zlib}",
-            "-DZLIB_USE_LOCALCONTENT:BOOL=OFF",
+            f"-DZLIB_TGZ_NAME:STRING={zlib.filename}",
+            "-DZLIB_USE_LOCALCONTENT:BOOL=ON",
             "-DLIBAEC_PACKAGE_NAME:STRING=libaec",
-            f"-DLIBAEC_TGZ_NAME:STRING=libaec-{libaec}.tar.gz",
-            f"-DLIBAEC_TGZ_ORIGPATH:STRING=https://github.com/MathisRosenhauer/libaec/releases/download/v{libaec}",
-            "-DLIBAEC_USE_LOCALCONTENT:BOOL=OFF",
+            f"-DLIBAEC_TGZ_NAME:STRING={libaec.filename}",
+            "-DLIBAEC_USE_LOCALCONTENT:BOOL=ON",
             "-DHDF_PACKAGE_NAMESPACE:STRING=ct_",
         ),
     )
 
 
-def highfive_dependency(highfive: str, prefix: Path, hdf5_prefix: Path) -> Dependency:
+def highfive_dependency(highfive: Source, prefix: Path, hdf5_prefix: Path) -> Dependency:
     return Dependency(
         name="highfive",
-        url=f"https://github.com/highfive-devs/highfive/archive/refs/tags/v{highfive}.tar.gz",
+        source=highfive,
         prefix=prefix,
         options=(
             "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
@@ -106,7 +123,7 @@ def highfive_dependency(highfive: str, prefix: Path, hdf5_prefix: Path) -> Depen
     )
 
 
-def sundials_dependency(sundials: str, prefix: Path, system: str) -> Dependency:
+def sundials_dependency(sundials: Source, prefix: Path, system: str) -> Dependency:
     options = (
         "-DEXAMPLES_INSTALL=OFF",
         "-DEXAMPLES_ENABLE_C=OFF",
@@ -126,16 +143,16 @@ def sundials_dependency(sundials: str, prefix: Path, system: str) -> Dependency:
         )
     return Dependency(
         name="sundials",
-        url=f"https://github.com/LLNL/sundials/releases/download/v{sundials}/sundials-{sundials}.tar.gz",
+        source=sundials,
         prefix=prefix,
         options=options,
     )
 
 
-def yaml_cpp_dependency(yaml: str, prefix: Path) -> Dependency:
+def yaml_cpp_dependency(yaml: Source, prefix: Path) -> Dependency:
     return Dependency(
         name="yaml-cpp",
-        url=f"https://github.com/jbeder/yaml-cpp/archive/refs/tags/yaml-cpp-{yaml}.tar.gz",
+        source=yaml,
         prefix=prefix,
         options=(
             "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
@@ -147,10 +164,10 @@ def yaml_cpp_dependency(yaml: str, prefix: Path) -> Dependency:
     )
 
 
-def fmt_dependency(fmt: str, prefix: Path) -> Dependency:
+def fmt_dependency(fmt: Source, prefix: Path) -> Dependency:
     return Dependency(
         name="fmt",
-        url=f"https://github.com/fmtlib/fmt/releases/download/{fmt}/fmt-{fmt}.zip",
+        source=fmt,
         prefix=prefix,
         options=(
             "-DCMAKE_INSTALL_LIBDIR=lib",
@@ -161,10 +178,10 @@ def fmt_dependency(fmt: str, prefix: Path) -> Dependency:
     )
 
 
-def eigen_dependency(eigen: str, prefix: Path) -> Dependency:
+def eigen_dependency(eigen: Source, prefix: Path) -> Dependency:
     return Dependency(
         name="eigen",
-        url=f"https://gitlab.com/libeigen/eigen/-/archive/{eigen}/eigen-{eigen}.tar.bz2",
+        source=eigen,
         prefix=prefix,
         options=(
             "-DEIGEN_BUILD_DOC:BOOL=OFF",
@@ -176,20 +193,21 @@ def eigen_dependency(eigen: str, prefix: Path) -> Dependency:
 
 
 def dependency_specs(
-    project: Path, versions: dict[str, str], system: str
+    project: Path, sources: dict[str, Source], system: str
 ) -> list[Dependency]:
     prefixes = {
-        name: project / "cache" / name / version for name, version in versions.items()
+        name: project / "cache" / name / source.version
+        for name, source in sources.items()
     }
     return [
-        hdf5_dependency(versions, prefixes["hdf5"]),
+        hdf5_dependency(sources, prefixes["hdf5"]),
         highfive_dependency(
-            versions["highfive"], prefixes["highfive"], prefixes["hdf5"]
+            sources["highfive"], prefixes["highfive"], prefixes["hdf5"]
         ),
-        sundials_dependency(versions["sundials"], prefixes["sundials"], system),
-        yaml_cpp_dependency(versions["yaml-cpp"], prefixes["yaml-cpp"]),
-        fmt_dependency(versions["fmt"], prefixes["fmt"]),
-        eigen_dependency(versions["eigen"], prefixes["eigen"]),
+        sundials_dependency(sources["sundials"], prefixes["sundials"], system),
+        yaml_cpp_dependency(sources["yaml-cpp"], prefixes["yaml-cpp"]),
+        fmt_dependency(sources["fmt"], prefixes["fmt"]),
+        eigen_dependency(sources["eigen"], prefixes["eigen"]),
     ]
 
 
@@ -230,14 +248,20 @@ def extract_source(archive: Path, staging: Path) -> Path:
     return root
 
 
-async def download(client: httpx2.AsyncClient, url: str, destination: Path) -> None:
+async def download(client: httpx2.AsyncClient, source: Source, work: Path) -> None:
+    url = source.url
+    destination = work / source.filename
+    digest = hashlib.sha256()
     print(f"Downloading {url}", flush=True)
     try:
         async with client.stream("GET", url) as response:
             response.raise_for_status()
             with destination.open("wb") as output:
                 async for chunk in response.aiter_bytes():
+                    digest.update(chunk)
                     output.write(chunk)
+        if digest.hexdigest() != source.sha256:
+            raise ValueError(f"SHA-256 mismatch for {source.filename}")
     except BaseException:
         destination.unlink(missing_ok=True)
         print(
@@ -254,12 +278,9 @@ async def download_archives(
     async with httpx2.AsyncClient(follow_redirects=True, timeout=120) as client:
         results = await asyncio.gather(
             *(
-                download(
-                    client,
-                    dependency.url,
-                    workdirs[dependency.name] / dependency.url.rsplit("/", 1)[-1],
-                )
+                download(client, source, workdirs[dependency.name])
                 for dependency in dependencies
+                for source in (dependency.source, *dependency.extra_sources)
             ),
             return_exceptions=True,
         )
@@ -295,10 +316,14 @@ def build_dependency(
         if dependency.prefix.exists():
             shutil.rmtree(dependency.prefix)
         dependency.prefix.mkdir(parents=True)
-        archive = work / dependency.url.rsplit("/", 1)[-1]
+        archive = work / dependency.source.filename
         source = extract_source(archive, work / "source")
         build = source / "build"
         build.mkdir(exist_ok=True)
+        options = list(dependency.options)
+        if dependency.name == "hdf5":
+            # Use the verified zlib and libaec archives instead of fetching them again.
+            options.append(f"-DTGZPATH:PATH={work.as_posix()}")
         run_command(
             [
                 cmake,
@@ -310,7 +335,7 @@ def build_dependency(
                 generator,
                 "-DCMAKE_BUILD_TYPE=Release",
                 f"-DCMAKE_INSTALL_PREFIX={dependency.prefix.as_posix()}",
-                *dependency.options,
+                *options,
             ],
             env,
         )
@@ -457,7 +482,7 @@ def main() -> None:
     project = args.project_path.resolve()
     if any(c in str(project) for c in "\r\n"):
         parser.error("Project path must not contain newlines")
-    versions = load_versions()
+    sources = load_sources()
     # Resolve the native binary from the uv-managed package, never a system CMake.
     from cmake import CMAKE_BIN_DIR
 
@@ -467,7 +492,7 @@ def main() -> None:
     ).stdout.strip()
     print(cmake_version, flush=True)
     generator = "Ninja" if system == "Darwin" else "Visual Studio 18 2026"
-    dependencies = dependency_specs(project, versions, system)
+    dependencies = dependency_specs(project, sources, system)
     settings = environment_settings(dependencies, system)
     env = os.environ.copy()
     if system == "Darwin":
