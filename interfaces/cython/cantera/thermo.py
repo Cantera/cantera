@@ -20,6 +20,7 @@ from typing_extensions import Required as _Required
 import numpy as np
 
 import cython
+from cython.cimports.cantera._utils import PythonOperationKind, enter_operation, leave_operation
 import cython.cimports.numpy as cnp  # Required: triggers import_array() for numpy C-API
 
 from cython.cimports.cantera.speciesthermo import SpeciesThermo, wrapSpeciesThermo
@@ -1447,7 +1448,11 @@ class ThermoPhase(_SolutionBase):
     @property
     def enthalpy_mass(self) -> float:
         """Specific enthalpy [J/kg]."""
-        return self.thermo.enthalpy_mass()
+        enter_operation(PythonOperationKind.Read)
+        try:
+            return self.thermo.enthalpy_mass()
+        finally:
+            leave_operation()
 
     @property
     def s(self) -> float:
@@ -1624,27 +1629,50 @@ class ThermoPhase(_SolutionBase):
     @property
     def TP(self) -> tuple[float, float]:
         """Get/Set temperature [K] and pressure [Pa]."""
-        return self.T, self.P
+        enter_operation(PythonOperationKind.Read)
+        try:
+            return self.T, self.P
+        finally:
+            leave_operation()
 
     @TP.setter
     def TP(self, values: _State2Setter) -> None:
+        # Indexing and numeric conversion can execute arbitrary Python code.
         assert len(values) == 2, 'incorrect number of values'
-        T = values[0] if values[0] is not None else self.T
-        P = values[1] if values[1] is not None else self.P
-        self.thermo.setState_TP(T, P)
+        temperature = values[0]
+        pressure = values[1]
+        T: cython.double = 0.0 if temperature is None else temperature
+        P: cython.double = 0.0 if pressure is None else pressure
+        enter_operation(PythonOperationKind.Write)
+        try:
+            if temperature is None:
+                T = self.thermo.temperature()
+            if pressure is None:
+                P = self.thermo.pressure()
+            self.thermo.setState_TP(T, P)
+        finally:
+            leave_operation()
 
     @property
     def TPX(self) -> tuple[float, float, _Array]:
         """Get/Set temperature [K], pressure [Pa], and mole fractions."""
-        return self.T, self.P, self.X
+        enter_operation(PythonOperationKind.Read)
+        try:
+            return self.T, self.P, self.X
+        finally:
+            leave_operation()
 
     @TPX.setter
     def TPX(self, values: _StateSetter) -> None:
-        assert len(values) == 3, 'incorrect number of values'
-        T = values[0] if values[0] is not None else self.T
-        P = values[1] if values[1] is not None else self.P
-        self.X = values[2]
-        self.thermo.setState_TP(T, P)
+        enter_operation(PythonOperationKind.Write)
+        try:
+            assert len(values) == 3, 'incorrect number of values'
+            T = values[0] if values[0] is not None else self.T
+            P = values[1] if values[1] is not None else self.P
+            self.X = values[2]
+            self.thermo.setState_TP(T, P)
+        finally:
+            leave_operation()
 
     @property
     def TPY(self) -> tuple[float, float, _Array]:

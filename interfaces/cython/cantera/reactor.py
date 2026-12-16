@@ -25,6 +25,7 @@ from typing import (
 from typing_extensions import Never as _Never
 
 import cython
+from cython.cimports.cantera._utils import PythonOperationKind, enter_operation, leave_operation
 import cython.cimports.numpy as cnp  # Required: triggers import_array() for numpy C-API
 from cython.cimports.cython import view
 
@@ -1832,14 +1833,22 @@ class ReactorNet:
         may be before ``t``. Returns the time/distance reached at the end of
         integration, which is never later than ``t``.
         """
-        return self.net.advance(t, apply_limit)
+        enter_operation(PythonOperationKind.Solver)
+        try:
+            return self.net.advance(t, apply_limit)
+        finally:
+            leave_operation()
 
     def step(self) -> float:
         """
         Take a single internal step. The time/distance after taking the step is
         returned.
         """
-        return self.net.step()
+        enter_operation(PythonOperationKind.Solver)
+        try:
+            return self.net.step()
+        finally:
+            leave_operation()
 
     def solve_steady(self, loglevel: _LogLevel = 0) -> None:
         """

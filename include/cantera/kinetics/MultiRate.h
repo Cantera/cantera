@@ -70,6 +70,7 @@ public:
         for (auto& [iRxn, rate] : m_rxn_rates) {
             kf[iRxn] = rate.evalFromStruct(m_shared);
         }
+        m_rateConstantsPending = false;
     }
 
     void modifyRateConstants(span<double> kf, span<double> kr) override {
@@ -180,13 +181,17 @@ public:
     }
 
     bool update(const ThermoPhase& phase, const Kinetics& kin) override {
-        bool changed = m_shared.update(phase, kin);
-        if (changed) {
-            // call helper function only if needed: implementation depends on whether
-            // ReactionRate::updateFromStruct is defined
-            _update();
+        try {
+            if (!m_shared.update(phase, kin) && !m_rateConstantsPending) {
+                return false;
+            }
+        } catch (...) {
+            m_rateConstantsPending = true;
+            throw;
         }
-        return changed;
+        m_rateConstantsPending = true;
+        _update();
+        return true;
     }
 
     double evalSingle(ReactionRate& rate) override {
@@ -217,6 +222,9 @@ protected:
     vector<pair<size_t, RateType>> m_rxn_rates;
     map<size_t, size_t> m_indices; //! Mapping of indices
     DataType m_shared;
+    //! The data can already match the current state when an evaluation throws.
+    //! Keep retrying until getRateConstants has written every coefficient.
+    bool m_rateConstantsPending = false;
 };
 
 }
