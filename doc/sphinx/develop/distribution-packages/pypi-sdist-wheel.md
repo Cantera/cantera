@@ -10,54 +10,49 @@ can still attempt to build Cantera from the source code.
 This page describes how to build sdists and wheels for Cantera, and how these are built
 for distribution via PyPI. Some of the trade-offs in selecting the current build system
 are documented in the relevant [enhancement
-issue](https://github.com/Cantera/enhancements/issues/205). The source code to build and
-publish the wheels is in a [specialized repository on
-GitHub](https://github.com/Cantera/pypi-packages).
+issue](https://github.com/Cantera/enhancements/issues/205). The
+[packaging workflow](https://github.com/Cantera/cantera/blob/main/.github/workflows/packaging.yml)
+builds and tests these distributions in the Cantera repository.
 
-The overall process is conducted in two steps:
+The build has two steps.
 
-1. SCons is used to build an sdist from the git checkout with `scons sdist`
-2. cibuildwheel/`build` is used to build wheels from the sdist, **not the git checkout**
+1. SCons builds an sdist from the Git checkout with `scons sdist`.
+2. `cibuildwheel` builds and tests wheels from that sdist.
 
-There are a few reasons for this two-stage process. First, it ensures that our sdist can
-be used to build a wheel on users' systems. Second, it tremendously simplifies the
-cibuildwheel config, because installation of build dependencies is handled by
-cibuildwheel at build time.
+Building from the sdist tests whether the published archive contains everything
+needed to build a wheel. It also lets `cibuildwheel` install build dependencies
+using the configuration in the archive.
 
 ## TLDR
 
 This set of steps should build an sdist and wheel on a developer's machine for local
 testing.
 
-1. Clone the repository (submodules are optional)
-1. Install SCons and [build](https://pypi.org/project/build/)
-1. Run `scons sdist`
-   a. `scons clean sdist` can also be used to automatically remove the
-   `build` folder prior to building the `sdist`.
+1. Clone the repository and run `git submodule update --init data/example_data`
+   to include the example mechanisms.
+1. Run `pixi run -e wheel sdist` from the repository root. This provides SCons
+   and [uv](https://docs.astral.sh/uv/) and runs `scons sdist`.
 1. Building the wheel requires that Boost and libhdf5 are available on the build system.
    If these are not installed in standard locations, you can set the `Boost_ROOT` and
    `HDF5_ROOT` environment variables to point to the correct location. On Linux, you
    will also need to install OpenBLAS (macOS uses Apple's Accelerate framework to
    provide LAPACK).
-1. Change to the `build/python_sdist/dist` folder
-1. Unpack the sdist: `tar xf cantera-3.1.0a2.tar.gz`. Note the version `3.1.0a2` may be
-   different.
-1. Change into the unpacked directory
-1. Build the wheel: `python -m build --wheel .` Note the trailing `.` which indicates
-   the current directory. You can also add the `-v` or `-vv` flags to increase build
-   verbosity.
+1. Build a wheel from the archive. Replace the example filename below with the
+   one printed by SCons.
 
-The wheel should be located in the `build/python_sdist/dist/cantera-3.1.0a2/dist`
-folder. You can inspect the contents using any Zip-file reader. The CLI tool `unzip` can
-list the contents with the `-l` flag. You can install the wheel by running `python -m
-pip install <path to the wheel>`.
+   ```sh
+   pixi run -e wheel uv build --wheel build/python_sdist/dist/cantera-4.0.0a2.tar.gz --out-dir build/wheelhouse
+   ```
+
+Look for the wheel in `build/wheelhouse`. You can inspect the archive with
+`unzip -l <path to the wheel>` or install it in a fresh virtual environment with
+`python -m pip install <path to the wheel>`.
 
 ## Source Distributions
 
-Sdists are built from the git checkout using SCons. Starting with v3.1, the only
-dependencies required to build the sdist are SCons and
-`build` (also known as `pyproject-build`). Dependencies such as NumPy, Boost, or any of
-the dependencies available as submodules are not necessary to build the sdist.
+SCons and `uv` build the sdist from the Git checkout, including the contents of
+the `data/example_data` submodule. Compiled dependencies such as NumPy and Boost
+are needed only when building a wheel.
 
 To build the sdist, run `scons sdist` from the repository root.
 
@@ -73,8 +68,8 @@ sdist takes two steps:
 
 1. SCons runs the `build_sdist.py` file to copy all the relevant source files into the
    `build/python_sdist` folder.
-2. SCons runs `build` to turn the source files into a compliant sdist tarball using the
-   `scikit-build-core` package as the build backend.
+2. SCons runs `uv build --sdist` to create a source archive using
+   `scikit-build-core` as the build backend.
 
 Both of these steps are done at "configure" time in SCons, when SCons is first parsing
 the SConstruct and SConscript files. If the build is successful, SCons will exit before
@@ -104,10 +99,9 @@ artifact. Similar to Conda packages, wheels include compiled libraries specific 
 particular platform, so that end users don't need to have compilers installed to use a
 package.
 
-Building Cantera's wheels is done using `build`, similar to the sdist. However, the
-wheel is built from the unpacked sdist tarball, and you must pass the `--wheel` flag to
-`build`. Then, `build` will install `scikit-build-core` to manage building the wheel
-from Cantera's C++ and Cython source files.
+Run `uv build --wheel` in the unpacked sdist directory to build a wheel locally.
+The build frontend installs `scikit-build-core` to manage building the wheel from
+Cantera's C++ and Cython source files.
 
 `scikit-build-core` uses CMake to manage the compiling and linking process for the
 wheel. Most of the configuration for the wheel build is therefore done in the
@@ -118,7 +112,7 @@ the `build/python_sdist` folder and from there into the actual sdist tarball.
 The minimum required version of CMake is 3.27 to support all the options we use with
 [`FetchContent`](https://cmake.org/cmake/help/latest/module/FetchContent.html). A
 compatible version should be installed by `scikit-build-core` if it isn't available
-on the system. Linux and macOS hosts also require the Ninja build system, version 1.11
+on the system. Linux and macOS hosts also require the Ninja build system, version 1.13
 or greater. This should also be installed by `scikit-build-core` at build time if isn't
 available on the system.
 ```
@@ -145,46 +139,64 @@ non-standard directories, you can use the `Boost_ROOT` or `Boost_INCLUDE_DIRS` a
 Steps 1 and 2 above are set up in the `interfaces/python_sdist/src/CMakeLists.txt` file.
 Steps 3 and 4 are set up in the `interfaces/python_sdist/cantera/CMakeLists.txt` file.
 
-## Publishing the sdist and Wheels
+## Building wheels in GitHub Actions
 
-When a version of Cantera is ready to be published to PyPI, the workflow in the
-[pypi-packages](https://github.com/Cantera/pypi-packages) repository must be executed.
-The workflow essentially conducts the steps in the [](#tldr) section above.
+The [Build Python packages workflow](https://github.com/Cantera/cantera/actions/workflows/packaging.yml)
+runs on pushes to `main` and all tags. It builds one sdist and uploads it as
+`cibw-sdist`. Each wheel job downloads that archive and runs `cibuildwheel` with the
+configuration from `interfaces/python_sdist/pyproject.toml.in`. The job runs the Python
+tests from the same commit against each installed wheel. Download the
+`cibw-wheels-*` artifacts from the workflow run to inspect or test them locally.
 
-The one big addition to the GitHub Actions workflow is that there are a couple of shell
-scripts in the `pypi-packages` repository to build libhdf5, HighFive, and SUNDIALS for
-macOS and Windows.
+Linux builds for x86-64 and ARM64 use Cantera's
+[custom manylinux images](https://github.com/Cantera/cantera-base-manylinux),
+which include the native dependencies. The macOS ARM64 and Windows x64 jobs install
+Boost separately and build the remaining dependencies using
+`platform/ci_support/pypi/build_dependencies.py`.
 
-For Linux builds, we have a [custom-built manylinux
-image](https://github.com/Cantera/cantera-base-manylinux) that already has the
-dependencies installed. This saves time compiling our dependencies on Linux/ARM builds
-because those are emulated and already very slow.
+### Building macOS and Windows dependencies locally
 
-As much of the configuration for `cibuildwheel` as possible is done statically in
-`pyproject.toml.in`. Only values that are dynamically determined when the workflow runs
-should be set in the workflow.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and the native
+compiler toolchain. On macOS, install Ninja as well. Windows builds use the Visual
+Studio 18 2026 generator. Run the following command from the repository root.
 
-This workflow should be automatically triggered when a new version of Cantera is tagged,
-identified by a tag matching the pattern `v*`. This is managed by the GitHub action
-workflow in `.github/workflows/packaging.yml` in the main Cantera repository. You can
-[check the status](https://github.com/Cantera/pypi-packages/actions/workflows/python-package.yml)
-of these package builds or trigger the workflow manually (in case it fails and requires
-updates after the tag is pushed).
+```sh
+uv run platform/ci_support/pypi/build_dependencies.py build
+```
 
-After the workflow successfully builds the packages, it will prompt the Cantera
-maintainers to approve deploying the release to PyPI. Before doing so, download and test
-some of the wheels that are uploaded as "artifacts" on GitHub.
+The script uses Python 3.12 or newer and installs CMake 4.4 in its own environment.
+Edit `platform/ci_support/pypi/dependencies.toml` to change library versions.
+The script downloads archives concurrently and installs libraries in dependency
+order under `build/cache/<name>/<version>`. It prints the environment variables to
+set in your shell before building wheels. In Actions it writes them to `GITHUB_ENV`.
+
+The script reuses completed installations while the script, configuration, platform,
+CMake version and build settings match. Rebuilding HDF5 also rebuilds HighFive.
+If a build fails, check the log for the temporary directory containing the sources
+and build files. Successful builds remove their temporary directories.
+
+## Publishing the sdist and wheels
+
+Only release tags matching `v*` in `Cantera/cantera` start the publishing job.
+Tag builds bypass the native dependency and `cibuildwheel` caches. After all wheel
+jobs pass, download and test the artifacts before approving the `pypi` deployment.
+The publishing job uploads those same artifacts to PyPI. To retry a failed build,
+open the original workflow run and re-run the failed jobs.
+
+Before the first release from this workflow, configure required reviewers for the `pypi` GitHub
+environment and register the following trusted publisher for the Cantera project
+on PyPI.
+
+| Setting | Value |
+| --- | --- |
+| Owner | `Cantera` |
+| Repository | `cantera` |
+| Workflow filename | `packaging.yml` |
+| Environment | `pypi` |
 
 ## Tips
 
-* You can manually run the packaging build in the `pypi-packages` repository by going
-  to the _Actions_ tab in the repository and manually running the workflow. Choose
-  your branch from the dropdown and paste in a commit from the `Cantera/cantera`
-  repository. You can paste any valid commit associated with Cantera, including commits
-  from branches associated with pull requests in `Cantera/cantera`.
 * With CMake 3.27 or later, `*_ROOT` locations for dependencies can be spelled as either
   the canonical spelling defined by the library (for example, `Boost_ROOT`) or as all
   upper-case (for example, `BOOST_ROOT`). This behavior is configured by [CMake Policy
   0144](https://cmake.org/cmake/help/latest/policy/CMP0144.html).
-
-[manylinux]:
