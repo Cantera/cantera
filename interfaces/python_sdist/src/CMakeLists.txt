@@ -114,6 +114,11 @@ set(FMT_INSTALL OFF)
 set(FMT_DOC OFF)
 set(FMT_TEST OFF)
 set(FMT_MASTER_PROJECT OFF)
+if(EMSCRIPTEN)
+  # CMake always scans explicit C++ modules, and emscan-deps rejects Pyodide's
+  # -sSUPPORT_LONGJMP flag. Cantera only links the regular fmt library.
+  set(FMT_MODULE OFF)
+endif()
 
 # Eigen options
 set(EIGEN_BUILD_DOC OFF)
