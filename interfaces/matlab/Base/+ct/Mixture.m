@@ -195,6 +195,8 @@ classdef Mixture < handle
             % indices start from 1 instead of 0 as in Cantera C++ and
             % Python interfaces.
 
+            checkIndex(k, obj.nSpecies, 'Species');
+            checkIndex(e, obj.nElements, 'Element');
             n = ct.impl.call('mMix_nAtoms', obj.mixID, k - 1, e - 1);
         end
 
@@ -231,6 +233,15 @@ classdef Mixture < handle
             % indices start from 1 instead of 0 as in Cantera C++ and
             % Python interfaces.
 
+            np = obj.nPhases;
+            checkIndex(p, np, 'Phase');
+            first = ct.impl.call('mMix_speciesIndex', obj.mixID, 0, p - 1);
+            if p < np
+                last = ct.impl.call('mMix_speciesIndex', obj.mixID, 0, p);
+            else
+                last = obj.nSpecies;
+            end
+            checkIndex(k, last - first, 'Species');
             n = ct.impl.call('mMix_speciesIndex', obj.mixID, k - 1, p - 1) + 1;
         end
 
@@ -246,6 +257,7 @@ classdef Mixture < handle
             %    moles of every element in the mixture.
 
             if nargin == 2
+                checkIndex(e, obj.nElements, 'Element');
                 moles = ct.impl.call('mMix_elementMoles', obj.mixID, e - 1);
             elseif nargin == 1
                 nel = obj.nElements;
@@ -273,6 +285,7 @@ classdef Mixture < handle
             %    moles of every phase in the mixture.
 
             if nargin == 2
+                checkIndex(n, obj.nPhases, 'Phase');
                 moles = ct.impl.call('mMix_phaseMoles', obj.mixID, n - 1);
             elseif nargin == 1
                 np = obj.nPhases;
@@ -300,6 +313,7 @@ classdef Mixture < handle
             %    moles of every species in the mixture.
 
             if nargin == 2
+                checkIndex(k, obj.nSpecies, 'Species');
                 moles = ct.impl.call('mMix_speciesMoles', obj.mixID, k - 1);
             elseif nargin == 1
                 nsp = obj.nSpecies;
@@ -335,6 +349,7 @@ classdef Mixture < handle
             % :param moles:
             %     Number of moles [kmol] to set.
 
+            checkIndex(n, obj.nPhases, 'Phase');
             ct.impl.call('mMix_setPhaseMoles', obj.mixID, n - 1, moles);
         end
 
@@ -423,4 +438,12 @@ classdef Mixture < handle
 
     end
 
+end
+
+function checkIndex(i, n, name)
+    % Raise an error unless i is an integer from 1 to n.
+    if ~(isnumeric(i) && isscalar(i) && i == fix(i) && i >= 1 && i <= n)
+        error('Cantera:indexOutOfRange', ...
+              '%s index must be an integer from 1 to %d.', name, n);
+    end
 end
