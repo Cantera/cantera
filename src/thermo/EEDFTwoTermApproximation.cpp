@@ -726,6 +726,7 @@ SparseMat EEDFTwoTermApproximation::matrix_A(const Eigen::VectorXd& f0)
                 "Non-finite Scharfetter-Gummel coefficients at {} eV.",
                 m_gridEdge[j]);
         }
+    }
 
     SparseTriplets tripletList;
     // center diagonal
@@ -758,7 +759,7 @@ SparseMat EEDFTwoTermApproximation::matrix_A(const Eigen::VectorXd& f0)
         for (size_t i = 0; i < m_points; i++) {
             G.insert(i, i) = 2.0 / 3.0 * (pow(m_gridEdge[i+1], 1.5) - pow(m_gridEdge[i], 1.5)) * nu;
         }
-} else if (m_growth == "spatial" && alpha != 0.0) {
+    } else if (m_growth == "spatial" && alpha != 0.0) {
         double nDensity = m_phase->molarDensity() * Avogadro;
         for (size_t i = 0; i < m_points; i++) {
             double sigma_c = 0.5 * (m_totalCrossSectionEdge[i] + m_totalCrossSectionEdge[i + 1]);
