@@ -92,6 +92,29 @@ classdef ctTestMixture < ctTestCase
             self.verifyEqual(E(m), expected, 'AbsTol', self.atol);
         end
 
+        function testIndexOutOfRange(self)
+            id = 'Cantera:indexOutOfRange';
+            np = self.mix.nPhases;
+            nsp = self.mix.nSpecies;
+            nel = self.mix.nElements;
+
+            self.verifyError(@() self.mix.phaseMoles(0), id);
+            self.verifyError(@() self.mix.phaseMoles(np + 1), id);
+            self.verifyError(@() self.mix.phaseMoles(1.5), id);
+            self.verifyError(@() self.mix.setPhaseMoles(0, 1.0), id);
+            self.verifyError(@() self.mix.speciesMoles(0), id);
+            self.verifyError(@() self.mix.speciesMoles(nsp + 1), id);
+            self.verifyError(@() self.mix.elementMoles(0), id);
+            self.verifyError(@() self.mix.elementMoles(nel + 1), id);
+            self.verifyError(@() self.mix.nAtoms(0, 1), id);
+            self.verifyError(@() self.mix.nAtoms(1, nel + 1), id);
+            self.verifyError(@() self.mix.speciesIndex(1, np + 1), id);
+            self.verifyError(@() self.mix.speciesIndex(self.phase1.nSpecies + 1, 1), id);
+            self.verifyError(@() self.mix.speciesIndex(self.phase2.nSpecies + 1, 2), id);
+
+            self.verifyEqual(self.mix.speciesIndex(self.phase2.nSpecies, 2), nsp);
+        end
+
     end
 
 end

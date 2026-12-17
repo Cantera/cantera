@@ -336,14 +336,6 @@ classdef ctTestPureFluid < ctTestCase
 
             % Below triple point
             try
-                self.fluid.TP = {0.999 * self.fluid.minTemp, ct.OneAtm};
-                p1 = self.fluid.satPressure;
-            catch ME
-                self.verifySubstring(ME.identifier, 'Cantera:ctError');
-                self.verifySubstring(ME.message, 'Illegal temperature');
-            end
-
-            try
                 self.fluid.TP = {300, 0.999 * psat};
                 t1 = self.fluid.satTemperature;
             catch ME

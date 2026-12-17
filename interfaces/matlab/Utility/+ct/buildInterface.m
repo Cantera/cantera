@@ -102,10 +102,11 @@ function generateLibraryDefinitions(includeDir, ctLibDir, outputDir)
 
     % With R2026b, the interface build command on macOS no longer includes a C++
     % standard flag, so older compilers (for example, Xcode 15) fall back to C++98,
-    % which cannot compile the MATLAB Data API headers.
+    % which cannot compile the MATLAB Data API headers. Use C++20, the standard
+    % Cantera itself is compiled with.
     compilerArgs = {};
     if ~ispc
-        compilerArgs = {"AdditionalCompilerFlags", "-std=c++17"};
+        compilerArgs = {"AdditionalCompilerFlags", "-std=c++20"};
     end
 
     % Generate definition file for C++ library
