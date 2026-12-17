@@ -78,16 +78,16 @@ IdasIntegrator::~IdasIntegrator()
         IDAFree(&m_ida_mem);
     }
     if (m_y) {
-        N_VDestroy_Serial(m_y);
+        N_VDestroy(m_y);
     }
     if (m_ydot) {
-        N_VDestroy_Serial(m_ydot);
+        N_VDestroy(m_ydot);
     }
     if (m_abstol) {
-        N_VDestroy_Serial(m_abstol);
+        N_VDestroy(m_abstol);
     }
     if (m_constraints) {
-        N_VDestroy_Serial(m_constraints);
+        N_VDestroy(m_constraints);
     }
 }
 
@@ -108,7 +108,7 @@ void IdasIntegrator::setTolerances(double reltol, span<const double> abstol)
     if (n != m_nabs) {
         m_nabs = n;
         if (m_abstol) {
-            N_VDestroy_Serial(m_abstol);
+            N_VDestroy(m_abstol);
         }
         m_abstol = newNVector(n, m_sundials_ctx);
     }
@@ -268,13 +268,13 @@ void IdasIntegrator::initialize(double t0, FuncEval& func)
     func.clearErrors();
 
     if (m_y) {
-        N_VDestroy_Serial(m_y); // free solution vector if already allocated
+        N_VDestroy(m_y); // free solution vector if already allocated
     }
     m_y = newNVector(m_neq, m_sundials_ctx);
     N_VConst(0.0, m_y);
 
     if (m_ydot) {
-        N_VDestroy_Serial(m_ydot); // free derivative vector if already allocated
+        N_VDestroy(m_ydot); // free derivative vector if already allocated
     }
     m_ydot = newNVector(m_neq, m_sundials_ctx);
     N_VConst(0.0, m_ydot);
@@ -286,7 +286,7 @@ void IdasIntegrator::initialize(double t0, FuncEval& func)
     }
 
     if (m_constraints) {
-        N_VDestroy_Serial(m_constraints);
+        N_VDestroy(m_constraints);
     }
     m_constraints = newNVector(m_neq, m_sundials_ctx);
     // set the constraints
@@ -424,7 +424,7 @@ void IdasIntegrator::sensInit(double t0, FuncEval& func)
     for (size_t n = 0; n < m_np; n++) {
         N_VConst(0.0, m_yS[n]);
     }
-    N_VDestroy_Serial(y);
+    N_VDestroy(y);
     N_Vector ydot = newNVector(func.neq(), m_sundials_ctx);
     m_ySdot = N_VCloneVectorArray(count, ydot);
     for (size_t n = 0; n < m_np; n++) {
