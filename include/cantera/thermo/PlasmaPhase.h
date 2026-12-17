@@ -437,7 +437,7 @@ public:
     * - `distribution`
     *
     * The optional key `normalize` controls whether the distribution is normalized.
-    * 
+    *
     * For `Boltzmann-two-term`, the optional key `growth-model` selects the electron
     * density growth model. Supported values are `temporal` (default), `spatial`,
     * and `none`. When growth is neglected, ionization is treated as excitation
