@@ -14,6 +14,7 @@
 #include "cantera/thermo/PlasmaPhase.h"
 #include "cantera/kinetics/ElectronCollisionPlasmaRate.h"
 #include <numbers>
+#include <limits>
 
 namespace Cantera
 {
@@ -610,14 +611,60 @@ SparseMat EEDFTwoTermApproximation::matrix_A(const Eigen::VectorXd& f0)
     a1[N+1] = NAN;
 
     double nDensity = m_phase->molarDensity() * Avogadro;
-    double alpha;
+    double alpha = 0.0;
     double E = m_phase->electricField();
+
+    if (!std::isfinite(nDensity) || nDensity <= 0.0 ||
+        !std::isfinite(E) || !std::isfinite(nu)) {
+        throw CanteraError("EEDFTwoTermApproximation::matrix_A",
+            "Invalid number density, electric field, or net electron "
+            "production frequency.");
+    }
+
     if (m_growth == "spatial") {
         double mu = electronMobility(f0);
         double D = electronDiffusivity(f0);
-        alpha = (mu * E - sqrt(pow(mu * E, 2) - 4 * D * nu * nDensity)) / 2.0 / D / nDensity;
-    } else {
-        alpha = 0.0;
+
+        if (!std::isfinite(mu) || mu < 0.0 || !std::isfinite(D) || D <= 0.0 || E < 0.0) {
+            throw CanteraError("EEDFTwoTermApproximation::matrix_A",
+                "Spatial growth requires a finite non-negative mobility "
+                "and electric field strength, and a finite positive diffusivity. "
+                "mu = {}, D = {}, E = {}.", mu, D, E);
+        }
+
+        // Hagelaar and Pitchford (2005), Eq. (21).
+        // nu and alpha denote the reduced quantities nu_i/N and alpha/N.
+        const double drift = mu * E;
+        const double driftSquared = drift * drift;
+        const double source = 4.0 * D * nu * nDensity;
+        double discriminant = driftSquared - source;
+
+        if (!std::isfinite(discriminant)) {
+            throw CanteraError("EEDFTwoTermApproximation::matrix_A",
+                "Non-finite discriminant in the spatial growth model.");
+        }
+
+        // Allow only negative discriminants attributable to roundoff.
+        const double tolerance = 64.0 * std::numeric_limits<double>::epsilon()
+            * std::max(std::abs(driftSquared), std::abs(source));
+
+        if (discriminant < -tolerance) {
+            throw CanteraError("EEDFTwoTermApproximation::matrix_A",
+                "Negative discriminant in the spatial growth model: {}. "
+                "mu = {}, D = {}, E = {}, nu/N = {}, N = {}.",
+                discriminant, mu, D, E, nu, nDensity);
+        }
+
+        discriminant = std::max(discriminant, 0.0);
+
+        if (nu != 0.0) {
+            alpha = (drift - sqrt(discriminant)) / 2.0 / D / nDensity;
+        }
+
+        if (!std::isfinite(alpha)) {
+            throw CanteraError("EEDFTwoTermApproximation::matrix_A",
+                "Non-finite reduced Townsend coefficient.");
+        }
     }
 
     double sigma_tilde;
@@ -634,7 +681,7 @@ SparseMat EEDFTwoTermApproximation::matrix_A(const Eigen::VectorXd& f0)
         double DA = m_gamma / 3.0 * pow(E / nDensity, 2.0) * m_gridEdge[j];
         double DB = m_gamma * m_phase->temperature() * Boltzmann / ElectronCharge * m_gridEdge[j] * m_gridEdge[j] * m_sigmaElastic[j];
         double D = DA / sigma_tilde * F + DB;
-        if (m_growth == "spatial") {
+        if (m_growth == "spatial" && alpha != 0.0) {
             W -= m_gamma / 3.0 * 2 * alpha * E / nDensity * m_gridEdge[j] / sigma_tilde;
         }
 
@@ -683,7 +730,7 @@ SparseMat EEDFTwoTermApproximation::matrix_A(const Eigen::VectorXd& f0)
         for (size_t i = 0; i < m_points; i++) {
             G.insert(i, i) = 2.0 / 3.0 * (pow(m_gridEdge[i+1], 1.5) - pow(m_gridEdge[i], 1.5)) * nu;
         }
-    } else if (m_growth == "spatial") {
+} else if (m_growth == "spatial" && alpha != 0.0) {
         double nDensity = m_phase->molarDensity() * Avogadro;
         for (size_t i = 0; i < m_points; i++) {
             double sigma_c = 0.5 * (m_totalCrossSectionEdge[i] + m_totalCrossSectionEdge[i + 1]);
