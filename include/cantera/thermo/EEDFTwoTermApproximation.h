@@ -173,13 +173,17 @@ public:
     }
 
     //! Set the electron density growth model used by the Boltzmann solver.
-    /*!
-     * Supported models are "temporal" (exponential temporal growth),
-     * "spatial" (exponential spatial growth), and "none" (growth neglected).
-     * The default is "temporal".
-     *
-     * @since New in %Cantera 4.0
-     */
+    //!
+    //! Supported models are `temporal` (exponential temporal growth or decay),
+    //! `spatial` (exponential spatial growth or decay), and `none` (growth and
+    //! decay neglected), as described by @cite hagelaar2005.
+    //!
+    //! Changing the growth model invalidates the previously computed EEDF and
+    //! mobility and rebuilds the grid-dependent collision cache if a grid has
+    //! already been initialized.
+    //!
+    //! @param growth  Growth model name. Defaults to `temporal` for a new solver.
+    //! @since New in %Cantera 4.0
     void setGrowthModel(const string& growth);
 
     //! Return the electron density growth model.

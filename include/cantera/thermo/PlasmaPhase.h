@@ -437,6 +437,13 @@ public:
     * - `distribution`
     *
     * The optional key `normalize` controls whether the distribution is normalized.
+    * 
+    * For `Boltzmann-two-term`, the optional key `growth-model` selects the electron
+    * density growth model. Supported values are `temporal` (default), `spatial`,
+    * and `none`. When growth is neglected, ionization is treated as excitation
+    * and attachment is omitted from the EEDF calculation, without modifying
+    * the corresponding chemical reactions or their cross-section data.
+    * The `growth-model` key is not supported for other EEDF models.
     *
     * For `Boltzmann-two-term`, the mapping may specify either:
     *
@@ -449,7 +456,7 @@ public:
     *   and `geometric`. If omitted, `linear` is used.
     * - `geometric-grid-ratio`, used only for `geometric` grids.
     * - `energy-grid-adaptation`, a mapping controlling automatic grid adaptation (see
-    *   the [`plasma` input documentation](../reference/yaml/phases.html) for further
+    *   the [`plasma` input documentation](../yaml/phases.html#sec-yaml-plasma) for further
     *   details on energy-grid adaptation).
     *
     * The optional key `reduced-field-threshold-before-Maxwellian` applies to
@@ -457,8 +464,10 @@ public:
     * a gas-temperature Maxwellian is imposed.
     *
     * This method updates the electron energy levels and electron energy
-    * distribution stored by `PlasmaPhase`. Changing the EEDF model or grid
-    * invalidates the previously stored EEDF.
+    * distribution stored by `PlasmaPhase`. Changing the EEDF model, growth model, or
+    * grid invalidates the previously stored EEDF.
+    * For `Boltzmann-two-term`, call updateElectronEnergyDistribution()
+    * after reconfiguration to compute the new EEDF.
     *
     * @param eedf  Mapping using the same keys as the YAML
     *              `electron-energy-distribution` entry.
