@@ -29,6 +29,27 @@ EEDFTwoTermApproximation::EEDFTwoTermApproximation(PlasmaPhase* s)
     m_gamma = pow(2.0 * ElectronCharge / ElectronMass, 0.5);
 }
 
+void EEDFTwoTermApproximation::setGrowthModel(const string& growth)
+{
+    if (growth != "temporal" && growth != "spatial" && growth != "none") {
+        throw CanteraError("EEDFTwoTermApproximation::setGrowthModel",
+            "Unknown electron growth model '{}'. Expected 'temporal', "
+            "'spatial', or 'none'.", growth);
+    }
+
+    if (m_growth == growth) {
+        return;
+    }
+
+    m_growth = growth;
+    m_has_EEDF = false;
+    m_electronMobility = NAN;
+
+    if (!m_gridEdge.empty()) {
+        setGridCache();
+    }
+}
+
 void EEDFTwoTermApproximation::setLinearGrid(double kTe_max, size_t ncell)
 {
     m_points = ncell;
@@ -250,10 +271,10 @@ int EEDFTwoTermApproximation::calculateDistributionFunction()
         m_f0_edge[i] = linearInterp(m_gridEdge[i], x, f);
     }
 
-    m_has_EEDF = true;
-
     // update electron mobility
     m_electronMobility = electronMobility(m_f0);
+
+    m_has_EEDF = true;
 
     // Warnings are diagnostic information for the initial calculation only. Keep them
     // disabled for every subsequent user-requested EEDF update.
@@ -441,9 +462,14 @@ Eigen::VectorXd EEDFTwoTermApproximation::iterate(const Eigen::VectorXd& f0, dou
     vector<double> g = vector_g(f0);
 
     for (size_t k : m_phase->kInelastic()) {
+        if (m_growth == "none" &&
+            m_phase->collisionRate(k)->kind() == "attachment") {
+            continue;
+        }
+
         SparseMat Q_k = matrix_Q(g, k);
         SparseMat P_k = matrix_P(g, k);
-        PQ += (matrix_Q(g, k) - matrix_P(g, k)) * m_X_targets[m_klocTargets[k]];
+        PQ += (Q_k - P_k) * m_X_targets[m_klocTargets[k]];
     }
 
     SparseMat A = matrix_A(f0);
@@ -670,6 +696,13 @@ SparseMat EEDFTwoTermApproximation::matrix_A(const Eigen::VectorXd& f0)
 
 double EEDFTwoTermApproximation::netProductionFrequency(const Eigen::VectorXd& f0)
 {
+    // In the no-growth model, the collision operator conserves
+    // electron number: ionization is treated as excitation and
+    // attachment is neglected.
+    if (m_growth == "none") {
+        return 0.0;
+    }
+
     double nu = 0.0;
     vector<double> g = vector_g(f0);
 
@@ -690,33 +723,50 @@ double EEDFTwoTermApproximation::netProductionFrequency(const Eigen::VectorXd& f
 double EEDFTwoTermApproximation::electronDiffusivity(const Eigen::VectorXd& f0)
 {
     vector<double> y(m_points, 0.0);
-    double nu = netProductionFrequency(f0);
+    double nu = (m_growth == "temporal") ? netProductionFrequency(f0) : 0.0;
+
     for (size_t i = 0; i < m_points; i++) {
         if (m_gridCenter[i] != 0.0) {
-            y[i] = m_gridCenter[i] * f0(i) /
-                   (m_totalCrossSectionCenter[i] + nu / m_gamma / pow(m_gridCenter[i], 0.5));
+            double sigma_tilde = m_totalCrossSectionCenter[i];
+
+            if (m_growth == "temporal") {
+                sigma_tilde += nu / m_gamma / pow(m_gridCenter[i], 0.5);
+            }
+
+            y[i] = m_gridCenter[i] * f0(i) / sigma_tilde;
         }
     }
+
     double nDensity = m_phase->molarDensity() * Avogadro;
     auto f = Eigen::Map<const Eigen::ArrayXd>(y.data(), y.size());
-    auto x = Eigen::Map<const Eigen::ArrayXd>(m_gridCenter.data(), m_gridCenter.size());
+    auto x = Eigen::Map<const Eigen::ArrayXd>(
+        m_gridCenter.data(), m_gridCenter.size());
     return 1./3. * m_gamma * simpson(f, x) / nDensity;
 }
 
 double EEDFTwoTermApproximation::electronMobility(const Eigen::VectorXd& f0)
 {
-    double nu = netProductionFrequency(f0);
+    double nu = (m_growth == "temporal") ? netProductionFrequency(f0) : 0.0;
     vector<double> y(m_points + 1, 0.0);
+
     for (size_t i = 1; i < m_points; i++) {
         // calculate df0 at i-1/2
         double df0 = (f0(i) - f0(i-1)) / (m_gridCenter[i] - m_gridCenter[i-1]);
+
         if (m_gridEdge[i] != 0.0) {
-            y[i] = m_gridEdge[i] * df0 /
-                   (m_totalCrossSectionEdge[i] + nu / m_gamma / pow(m_gridEdge[i], 0.5));
+            double sigma_tilde = m_totalCrossSectionEdge[i];
+
+            if (m_growth == "temporal") {
+                sigma_tilde += nu / m_gamma / pow(m_gridEdge[i], 0.5);
+            }
+
+            y[i] = m_gridEdge[i] * df0 / sigma_tilde;
         }
     }
+
     double nDensity = m_phase->molarDensity() * Avogadro;
-    return -1./3. * m_gamma * simpson(asVectorXd(y), asVectorXd(m_gridEdge)) / nDensity;
+    return -1./3. * m_gamma *
+        simpson(asVectorXd(y), asVectorXd(m_gridEdge)) / nDensity;
 }
 
 void EEDFTwoTermApproximation::initSpeciesIndexCrossSections()
@@ -724,7 +774,6 @@ void EEDFTwoTermApproximation::initSpeciesIndexCrossSections()
     // set up target index
     m_kTargets.resize(m_phase->nCollisions());
     m_klocTargets.resize(m_phase->nCollisions());
-    m_inFactor.resize(m_phase->nCollisions());
     for (size_t k = 0; k < m_phase->nCollisions(); k++) {
         m_kTargets[k] = m_phase->targetIndex(k);
         // Check if it is a new target or not :
@@ -735,16 +784,6 @@ void EEDFTwoTermApproximation::initSpeciesIndexCrossSections()
             m_klocTargets[k] = m_k_lg_Targets.size() - 1;
         } else {
             m_klocTargets[k] = distance(m_k_lg_Targets.begin(), it);
-        }
-
-        const auto& kind = m_phase->collisionRate(k)->kind();
-
-        if (kind == "ionization") {
-            m_inFactor[k] = 2;
-        } else if (kind == "attachment") {
-            m_inFactor[k] = 0;
-        } else {
-            m_inFactor[k] = 1;
         }
     }
 
@@ -804,25 +843,33 @@ void EEDFTwoTermApproximation::calculateTotalCrossSection()
         const size_t target = m_phase->targetIndex(k);
         const string& kind = m_phase->collisionRate(k)->kind();
 
+        const bool ignoreAttachment = m_growth == "none" && kind == "attachment";
+
         // An effective cross section already contains the elastic and
         // inelastic contributions for its target. Adding the individual
         // inelastic channels would count them twice.
-        if (hasEffectiveCrossSection[target] && kind != "effective") {
+        // When growth is neglected, subtract the attachment contribution
+        // from effective cross sections instead of adding it.
+        if (hasEffectiveCrossSection[target] && kind != "effective" && !ignoreAttachment) {
+            continue;
+        }
+
+        if (ignoreAttachment && !hasEffectiveCrossSection[target]) {
             continue;
         }
 
         auto levels = m_phase->collisionRate(k)->energyLevels();
         auto sections = m_phase->collisionRate(k)->crossSections();
-        const double moleFraction =
-            m_X_targets[m_klocTargets[k]];
+        const double moleFraction = m_X_targets[m_klocTargets[k]];
+        const double weight = ignoreAttachment ? -moleFraction : moleFraction;
 
         for (size_t i = 0; i < m_points; i++) {
-            m_totalCrossSectionCenter[i] += moleFraction *
+            m_totalCrossSectionCenter[i] += weight *
                 interpolateCrossSection(m_gridCenter[i], levels, sections);
         }
 
         for (size_t i = 0; i < m_points + 1; i++) {
-            m_totalCrossSectionEdge[i] += moleFraction *
+            m_totalCrossSectionEdge[i] += weight *
                 interpolateCrossSection(m_gridEdge[i], levels, sections);
         }
     }
@@ -967,6 +1014,10 @@ void EEDFTwoTermApproximation::calculateTotalElasticCrossSection()
 
 void EEDFTwoTermApproximation::setGridCache()
 {
+    m_has_EEDF = false;
+    m_electronMobility = NAN;
+    m_inFactor.resize(m_phase->nCollisions());
+
     m_sigma.clear();
     m_sigma.resize(m_phase->nCollisions());
     m_eps.clear();
@@ -977,10 +1028,25 @@ void EEDFTwoTermApproximation::setGridCache()
     m_i.resize(m_phase->nCollisions());
     for (size_t k = 0; k < m_phase->nCollisions(); k++) {
         auto& collision = m_phase->collisionRate(k);
+        const auto& kind = collision->kind();
+
+        // When growth is neglected, ionization is treated as excitation
+        // and attachment is omitted from the Boltzmann equation.
+        if (kind == "attachment") {
+            m_inFactor[k] = 0;
+            if (m_growth == "none") {
+                continue;
+            }
+        } else if (kind == "ionization" && m_growth != "none") {
+            m_inFactor[k] = 2;
+        } else {
+            m_inFactor[k] = 1;
+        }
+
         auto x = collision->energyLevels();
         auto y = collision->crossSections();
         vector<double> eps1(m_points + 1);
-        int shiftFactor = (collision->kind() == "ionization") ? 2 : 1;
+        int shiftFactor = (kind == "ionization" && m_growth != "none") ? 2 : 1;
 
         for (size_t i = 0; i < m_points + 1; i++) {
             eps1[i] = clip(shiftFactor * m_gridEdge[i] + collision->threshold(),

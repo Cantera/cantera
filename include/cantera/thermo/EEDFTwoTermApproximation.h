@@ -172,6 +172,22 @@ public:
         m_thresholdToMaxwellian = threshold;
     }
 
+    //! Set the electron density growth model used by the Boltzmann solver.
+    /*!
+     * Supported models are "temporal" (exponential temporal growth),
+     * "spatial" (exponential spatial growth), and "none" (growth neglected).
+     * The default is "temporal".
+     *
+     * @since New in %Cantera 4.0
+     */
+    void setGrowthModel(const string& growth);
+
+    //! Return the electron density growth model.
+    //! @since New in %Cantera 4.0
+    const string& growthModel() const {
+        return m_growth;
+    }
+
 protected:
 
     //! Formerly options for the EEDF solver
