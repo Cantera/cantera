@@ -39,7 +39,8 @@ from ._types import (
     Array as _Array, ArrayLike as _ArrayLike, Basis as _Basis,
     CompositionLike as _CompositionLike, CompositionVariable as _CompositionVariable,
     EquilibriumSolver as _EquilibriumSolver,
-    FullState as _FullState, LogLevel as _LogLevel, PropertyPair as _PropertyPair,
+    FullState as _FullState, LogLevel as _LogLevel,
+    OptionalFloat as _OptionalFloat, PropertyPair as _PropertyPair,
     State2Setter as _State2Setter, StateSetter as _StateSetter,
     StateVariable as _StateVariable)
 
@@ -182,8 +183,8 @@ class Species:
         self,
         name: str | None = None,
         composition: _CompositionLike | None = None,
-        charge: float | None = None,
-        size: float | None = None,
+        charge: _OptionalFloat = None,
+        size: _OptionalFloat = None,
         *args: _Any,
         init: bool = True,
         **kwargs: _Any,
