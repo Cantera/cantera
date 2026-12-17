@@ -685,19 +685,47 @@ SparseMat EEDFTwoTermApproximation::matrix_A(const Eigen::VectorXd& f0)
             W -= m_gamma / 3.0 * 2 * alpha * E / nDensity * m_gridEdge[j] / sigma_tilde;
         }
 
-        double z = W * (m_gridCenter[j] - m_gridCenter[j-1]) / D;
+        const double deltaEnergy = m_gridCenter[j] - m_gridCenter[j-1];
+
+        if (!std::isfinite(D) || D == 0.0) {
+            throw CanteraError("EEDFTwoTermApproximation::matrix_A",
+                "Zero or non-finite energy-space diffusion "
+                "coefficient at {} eV: {}.",
+                m_gridEdge[j], D);
+        }
+
+        double z = W * deltaEnergy / D;
+
         if (!std::isfinite(z)) {
             throw CanteraError("matrix_A", "Non-finite Peclet number encountered");
         }
+
         if (std::abs(z) > 500) {
             warn_user("EEDFTwoTermApproximation::matrix_A",
                 "Large Peclet number z = {:.3e} at j = {}. "
                 "W = {:.3e}, D = {:.3e}, E/N = {:.3e}\n",
                 z, j, W, D, E / nDensity);
         }
-        a0[j] = W / (1 - std::exp(-z));
-        a1[j] = W / (1 - std::exp(z));
-    }
+
+        // Evaluate the Scharfetter-Gummel coefficients without cancellation
+        // near zero or exponential overflow at large Peclet numbers.
+        if (z == 0.0) {
+            // Pure diffusion limit.
+            a0[j] = D / deltaEnergy;
+            a1[j] = -a0[j];
+        } else if (z > 0.0) {
+            a0[j] = -W / std::expm1(-z);
+            a1[j] = -a0[j] * std::exp(-z);
+        } else {
+            a1[j] = -W / std::expm1(z);
+            a0[j] = -a1[j] * std::exp(z);
+        }
+
+        if (!std::isfinite(a0[j]) || !std::isfinite(a1[j])) {
+            throw CanteraError("EEDFTwoTermApproximation::matrix_A",
+                "Non-finite Scharfetter-Gummel coefficients at {} eV.",
+                m_gridEdge[j]);
+        }
 
     SparseTriplets tripletList;
     // center diagonal
