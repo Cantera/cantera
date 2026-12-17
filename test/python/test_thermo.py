@@ -1701,7 +1701,7 @@ class TestPlasmaPhase:
 
     @staticmethod
     def _collision_test_phase(collisions, *, reactions=None, rule="all",
-                              extrapolation=None, eedf=None):
+                              extrapolation=None, eedf=None, extra_species=()):
         """Build a small plasma from inline YAML, independent of test/data."""
         from io import StringIO
         from ruamel.yaml import YAML
@@ -1739,6 +1739,9 @@ class TestPlasmaPhase:
                 species("Ar_excited", {"Ar": 1}),
             ],
         }
+        for name, composition in extra_species:
+            data["phases"][0]["species"].append(name)
+            data["species"].append(species(name, composition))
         if extrapolation is not None:
             data["phases"][0]["cross-section-extrapolation"] = extrapolation
         if eedf is not None:
@@ -2134,6 +2137,312 @@ class TestPlasmaPhase:
         assert np.all(np.isfinite(f_effective))
         assert np.all(np.isfinite(f_elastic))
         assert f_effective == approx(f_elastic, rel=1e-5, abs=1e-12)
+
+    @pytest.fixture
+    def growth_collisions(self, effective_collision, excitation_collision):
+        levels = [0.0, 5.0, 10.0, 40.0]
+
+        elastic = {
+            **effective_collision,
+            "kind": "elastic",
+            "energy-levels": levels,
+            "cross-sections": [2e-20] * 4,
+        }
+
+        excitation = {
+            **excitation_collision,
+            "threshold": 5.0,
+            "energy-levels": levels,
+            "cross-sections": [0.0, 0.0, 4e-21, 4e-21],
+        }
+
+        ionization = {
+            **excitation,
+            "equation": "Ar + E => Ar+ + 2 E",
+            "kind": "ionization",
+        }
+
+        attachment = {
+            "equation": "Ar + E => Ar-",
+            "type": "electron-collision-plasma",
+            "kind": "attachment",
+            "threshold": 0.0,
+            "energy-levels": levels,
+            "cross-sections": [2e-21] * 4,
+        }
+
+        return {
+            "elastic": elastic,
+            "excitation": excitation,
+            "ionization": ionization,
+            "attachment": attachment,
+        }
+
+    def _growth_test_phase(self, collisions, growth=None, n_points=21, **kwargs):
+        eedf = {
+            "type": "Boltzmann-two-term",
+            "energy-levels": np.linspace(0.0, 40.0, n_points).tolist(),
+        }
+
+        if growth is not None:
+            eedf["growth-model"] = growth
+
+        return self._collision_test_phase(collisions, eedf=eedf, **kwargs)
+
+    @staticmethod
+    def _solve_growth_phase(gas):
+        gas.reduced_electric_field = 200e-21
+        gas.update_electron_energy_distribution()
+
+        eedf = gas.electron_energy_distribution
+
+        assert np.all(np.isfinite(eedf))
+        assert np.all(eedf >= 0.0)
+        assert np.any(eedf > 0.0)
+        assert gas.mean_electron_energy > 0.0
+        assert np.isfinite(gas.electron_mobility)
+        assert gas.electron_mobility > 0.0
+
+    @staticmethod
+    def _assert_same_growth_solution(gas, reference):
+        assert gas.electron_energy_levels == approx(
+            reference.electron_energy_levels)
+        assert gas.electron_energy_distribution == approx(
+            reference.electron_energy_distribution, rel=1e-5, abs=1e-12)
+        assert gas.mean_electron_energy == approx(
+            reference.mean_electron_energy, rel=1e-5)
+        assert gas.electron_mobility == approx(
+            reference.electron_mobility, rel=1e-5)
+
+    @pytest.mark.parametrize("growth", [None, "temporal", "spatial", "none"])
+    def test_eedf_growth_model_serialization(self, growth, growth_collisions):
+        gas = self._growth_test_phase(
+            [growth_collisions["elastic"]], growth, rule="none")
+
+        expected = "temporal" if growth is None else growth
+
+        params = gas.input_data["electron-energy-distribution"]
+        assert params["growth-model"] == expected
+
+        restored = ct.Solution(
+            yaml=gas.write_yaml(skip_user_defined=True),
+            name="test-plasma",
+            transport_model=None,
+        )
+
+        params = restored.input_data["electron-energy-distribution"]
+        assert params["growth-model"] == expected
+
+    @pytest.mark.parametrize("eedf, message", [
+        (
+            {"type": "Boltzmann-two-term", "growth-model": "invalid"},
+            "Unknown electron growth model",
+        ),
+        (
+            {"type": "isotropic", "growth-model": "spatial"},
+            "growth-model.*only supported",
+        ),
+        (
+            {"type": "discretized", "growth-model": "none"},
+            "growth-model.*only supported",
+        ),
+    ])
+    def test_eedf_growth_model_invalid(self, eedf, message):
+        gas = self._collision_test_phase([], rule="none")
+
+        with pytest.raises(ct.CanteraError, match=message):
+            gas.set_electron_energy_distribution_parameters(eedf)
+
+        assert gas.electron_energy_distribution_type == "discretized"
+
+    @pytest.mark.parametrize("growth", ["spatial", "none"])
+    def test_eedf_growth_without_electron_production(
+            self, growth, growth_collisions):
+        collisions = [
+            growth_collisions["elastic"],
+            growth_collisions["excitation"],
+        ]
+
+        reference = self._growth_test_phase(collisions, "temporal")
+        gas = self._growth_test_phase(collisions, growth)
+
+        self._solve_growth_phase(reference)
+        self._solve_growth_phase(gas)
+
+        self._assert_same_growth_solution(gas, reference)
+
+    def test_eedf_growth_none_ionization(self, growth_collisions):
+        elastic = growth_collisions["elastic"]
+
+        gas = self._growth_test_phase(
+            [elastic, growth_collisions["ionization"]], "none")
+
+        reference = self._growth_test_phase(
+            [elastic, growth_collisions["excitation"]], "none")
+
+        self._solve_growth_phase(gas)
+        self._solve_growth_phase(reference)
+
+        self._assert_same_growth_solution(gas, reference)
+
+        assert gas.n_reactions == 1
+        assert gas.forward_rate_constants[0] > 0.0
+        assert gas.forward_rate_constants[0] == approx(
+            reference.forward_rate_constants[0], rel=1e-5)
+
+        assert gas.reaction(0).products["E"] == 2.0
+
+    @pytest.mark.parametrize("kind", ["elastic", "effective"])
+    def test_eedf_growth_none_attachment(self, kind, growth_collisions):
+        elastic = growth_collisions["elastic"]
+        excitation = growth_collisions["excitation"]
+        attachment = growth_collisions["attachment"]
+
+        reference = self._growth_test_phase(
+            [elastic, excitation], "none")
+
+        momentum = elastic
+
+        if kind == "effective":
+            momentum = {
+                **elastic,
+                "kind": "effective",
+                "cross-sections": [
+                    a + b + c
+                    for a, b, c in zip(
+                        elastic["cross-sections"],
+                        excitation["cross-sections"],
+                        attachment["cross-sections"],
+                    )
+                ],
+            }
+
+        gas = self._growth_test_phase(
+            [momentum, excitation, attachment],
+            "none",
+            extra_species=[("Ar-", {"Ar": 1, "E": 1})],
+        )
+
+        self._solve_growth_phase(reference)
+        self._solve_growth_phase(gas)
+
+        self._assert_same_growth_solution(gas, reference)
+
+        assert gas.n_reactions == 2
+        assert np.all(gas.forward_rate_constants > 0.0)
+
+        reaction = next(
+            reaction for reaction in gas.reactions()
+            if "Ar-" in reaction.products
+        )
+
+        assert reaction.reactants["E"] == 1.0
+        assert "E" not in reaction.products
+
+    @pytest.mark.parametrize("kind", ["ionization", "attachment"])
+    def test_eedf_growth_model_change(self, kind, growth_collisions):
+        collision = {
+            **growth_collisions[kind],
+            "cross-sections": (
+                [0.0, 0.0, 1e-23, 1e-23]
+                if kind == "ionization"
+                else [1e-23] * 4
+            ),
+        }
+
+        collisions = [
+            growth_collisions["elastic"],
+            growth_collisions["excitation"],
+            collision,
+        ]
+
+        extra_species = (
+            [("Ar-", {"Ar": 1, "E": 1})]
+            if kind == "attachment"
+            else []
+        )
+
+        gas = self._growth_test_phase(
+            collisions, extra_species=extra_species)
+
+        self._solve_growth_phase(gas)
+
+        initial_distribution = gas.electron_energy_distribution.copy()
+        assert np.all(gas.forward_rate_constants > 0.0)
+
+        for growth, n_points in [("none", 41), ("spatial", 21), (None, 21)]:
+            params = gas.input_data["electron-energy-distribution"]
+            params["energy-levels"] = np.linspace(
+                0.0, 40.0, n_points).tolist()
+
+            if growth is None:
+                params.pop("growth-model")
+            else:
+                params["growth-model"] = growth
+
+            gas.set_electron_energy_distribution_parameters(params)
+
+            assert gas.electron_energy_levels.size == n_points
+            assert np.all(gas.electron_energy_distribution == 0.0)
+            assert np.isnan(gas.electron_mobility)
+            assert gas.forward_rate_constants == approx(
+                np.zeros(gas.n_reactions))
+            assert gas.elastic_power_loss == 0.0
+
+            self._solve_growth_phase(gas)
+
+            reference = self._growth_test_phase(
+                collisions,
+                growth,
+                n_points=n_points,
+                extra_species=extra_species,
+            )
+
+            self._solve_growth_phase(reference)
+
+            self._assert_same_growth_solution(gas, reference)
+
+            assert gas.forward_rate_constants == approx(
+                reference.forward_rate_constants, rel=1e-5)
+
+            expected = "temporal" if growth is None else growth
+
+            assert (
+                gas.input_data["electron-energy-distribution"]["growth-model"]
+                == expected
+            )
+
+        assert gas.electron_energy_distribution == approx(
+            initial_distribution, rel=1e-5, abs=1e-12)
+
+    def test_eedf_growth_negative_reconstructed_elastic(
+            self, growth_collisions):
+        effective = {
+            **growth_collisions["elastic"],
+            "kind": "effective",
+        }
+
+        high_excitation = {
+            "target": "Ar",
+            "kind": "excitation",
+            "product": "Ar_high",
+            "threshold": 30.0,
+            "energy-levels": [30.0, 32.0, 40.0],
+            "cross-sections": [0.0, 1.7e-20, 1.7e-20],
+        }
+
+        gas = self._growth_test_phase(
+            [
+                effective,
+                growth_collisions["excitation"],
+                high_excitation,
+            ],
+            "none",
+        )
+
+        with pytest.warns(
+                UserWarning, match="Reconstructed elastic cross section"):
+            self._solve_growth_phase(gas)
 
 
 class TestImport:
