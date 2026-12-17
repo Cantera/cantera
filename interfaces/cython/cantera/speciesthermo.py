@@ -16,7 +16,9 @@ import numpy as np
 import cython
 from cython.cimports.cantera._utils import anymap_to_py, py_to_anymap
 from .constants import gas_constant
-from ._types import Array as _Array, ArrayLike as _ArrayLike
+from ._types import (
+    Array as _Array, ArrayLike as _ArrayLike,
+    OptionalFloat as _OptionalFloat)
 
 # These match the definitions in speciesThermoTypes.h
 SPECIES_THERMO_CONSTANT_CP = cython.declare(cython.int, 1)
@@ -74,8 +76,8 @@ class SpeciesThermo:
                                                  T_high, P_ref, view))
         self.spthermo = self._spthermo.get()
 
-    def __init__(self, T_low: float | None = None, T_high: float | None = None,
-                 P_ref: float | None = None, coeffs: _ArrayLike | None = None,
+    def __init__(self, T_low: _OptionalFloat = None, T_high: _OptionalFloat = None,
+                 P_ref: _OptionalFloat = None, coeffs: _ArrayLike | None = None,
                  *args: _Any, init: bool = True, **kwargs: _Any) -> None:
         pass
 

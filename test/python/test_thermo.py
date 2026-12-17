@@ -2192,6 +2192,11 @@ class TestSpecies:
         assert c['H'] == 4
         assert s.molecular_weight == approx(16.043)
 
+    def test_numeric_charge_and_size(self):
+        s = ct.Species("O2-", {"O": 2, "E": 1}, charge=-1, size=np.int64(2))
+        assert s.charge == -1
+        assert s.size == 2
+
     def test_molecular_weight_with_unstable_element(self):
         s = ct.Species("CPo", {"C": 1, "Po": 1})
         with pytest.raises(ct.CanteraError, match="has no stable isotopes"):

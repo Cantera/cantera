@@ -27,6 +27,11 @@ except ImportError:
     from typing_extensions import Type as TypeForm
 
 
+# Cython 3.1 treats inline float | None annotations as exact float checks,
+# rejecting integers and NumPy scalars. An alias leaves conversion to the binding.
+# TODO: Inline float | None again when we drop support for Cython 3.1.
+OptionalFloat: TypeAlias = float | None
+
 Array: TypeAlias = NDArray[np.float64]
 Index: TypeAlias = EllipsisType | int | slice | tuple[EllipsisType | int | slice, ...]
 
