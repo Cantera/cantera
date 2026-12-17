@@ -111,13 +111,13 @@ Currently Cantera primarily uses the `mypy` type checker with an additional chec
 `pyright`. They can be installed with
 
 ```sh
-conda install mypy>=1.19.0 lxml pyright
+conda install "mypy>=2.2" lxml pyright
 ```
 
 or
 
 ```sh
-pip install mypy[reports]>=1.19.0 pyright
+pip install "mypy[reports]>=2.2" pyright
 ```
 
 Some of the optional external dependencies provide type hints which are also employed
