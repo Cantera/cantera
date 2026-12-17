@@ -438,6 +438,16 @@ TEST(AnyMap, dumpYamlString)
         generated["species"].getMapWhere("name", "OH")["thermo"]["data"].asVector<vector<double>>());
 }
 
+TEST(AnyMap, multilineStrings)
+{
+    AnyMap original;
+    original["note"] = "  First\n    Second\n";
+    original["blank"] = " \n\t\n";
+    AnyMap generated = AnyMap::fromYamlString(original.toYamlString());
+    EXPECT_EQ(generated["note"].asString(), "First\n    Second\n");
+    EXPECT_EQ(generated["blank"].asString(), original["blank"].asString());
+}
+
 TEST(AnyMap, YamlFlowStyle)
 {
     AnyMap original;
