@@ -358,11 +358,15 @@ void emitString(YAML::Emitter& out, const string& str0) {
         return;
     }
 
-    // Remove leading and trailing whitespace
+    // The first line determines the indentation of a YAML literal.
     size_t left = str0.find_first_not_of("\n\t ");
-    size_t right = str0.find_last_not_of("\n\t ");
-    string str1 = str0.substr(left, right - left + 1);
-    out << YAML::Literal << str1;
+    if (left == string::npos) {
+        out << YAML::DoubleQuoted << str0;
+        return;
+    }
+    // yaml-cpp uses trailing newlines to choose the block chomping indicator.
+    size_t right = str0.find_last_not_of("\t ");
+    out << YAML::Literal << str0.substr(left, right - left + 1);
 }
 
 //! Write a vector in YAML "flow" style, wrapping lines to avoid exceeding the
