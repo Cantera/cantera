@@ -155,7 +155,10 @@ void PlasmaPhase::getParameters(AnyMap& phaseNode) const
         Eigen::Map<Eigen::ArrayXd>(dist.data(), m_nPoints) = m_electronEnergyDist;
         eedf["distribution"] = dist;
         eedf["normalize"] = m_do_normalizeElectronEnergyDist;
+    } else if (m_distributionType == "Boltzmann-two-term") {
+        eedf["growth-model"] = m_eedfSolver->growthModel();
     }
+
     phaseNode["electron-energy-distribution"] = std::move(eedf);
 }
 
@@ -167,7 +170,20 @@ void PlasmaPhase::setElectronEnergyDistributionParameters(const AnyMap& eedf)
             "The electron energy distribution mapping requires the key 'type'.");
     }
 
-    m_distributionType = eedf["type"].asString();
+    const string distributionType = eedf["type"].asString();
+
+    if (eedf.hasKey("growth-model") && distributionType != "Boltzmann-two-term") {
+        throw InputFileError(routineName, eedf,
+            "'growth-model' is only supported for the "
+            "'Boltzmann-two-term' electron energy distribution.");
+    }
+
+    if (distributionType == "Boltzmann-two-term") {
+        m_eedfSolver->setGrowthModel(eedf.getString("growth-model", "temporal"));
+    }
+
+    m_distributionType = distributionType;
+
     if (m_distributionType == "isotropic") {
         if (eedf.hasKey("shape-factor")) {
             setIsotropicShapeFactor(eedf["shape-factor"].asDouble());
@@ -299,6 +315,8 @@ void PlasmaPhase::setElectronEnergyDistributionParameters(const AnyMap& eedf)
 
         checkElectronEnergyLevels();
         electronEnergyLevelChanged();
+        updateElectronEnergyDistDifference();
+        electronEnergyDistributionChanged();
     } else {
         throw InputFileError(routineName, eedf,
             "Unknown electron energy distribution type '{}'. Supported types are "
