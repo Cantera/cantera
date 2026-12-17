@@ -292,21 +292,35 @@ jobs:
         libopenblas-dev
         gcc --version
     - name: Install Python dependencies
+      id: dependencies
+      shell: bash
       run: |
         uv venv --python ${{ matrix.python-version }} --seed
         sed -i 's/cython.*\|pandas\|numpy\|scipy//g' "${REQUIREMENTS_TXT_FILE}"
         uv pip install -r "${REQUIREMENTS_TXT_FILE}"
-        uv pip install --prerelease=allow numpy cython pandas scipy
+        # Nightly wheels can lag behind a new CPython alpha.
+        log="$RUNNER_TEMP/prerelease-install.log"
+        if ! uv pip install --prerelease=allow numpy cython pandas scipy 2>&1 | tee "$log"; then
+          packages='(numpy|cython|pandas|scipy)'
+          grep -Eq "all versions of $packages have no wheels with a matching Python ABI tag" \
+            "$log" || exit 1
+          echo "::warning::Skipping prerelease tests until compatible nightly wheels are available"
+          echo "missing_wheels=true" >> "$GITHUB_OUTPUT"
+        fi
     - name: Build Cantera
+      if: steps.dependencies.outputs.missing_wheels != 'true'
       run: |
         uv run scons build env_vars=all -j4 debug=n --debug=time logging=debug \
         system_fmt=y system_blas_lapack=y hdf_support=y cc_flags=-D_GLIBCXX_ASSERTIONS \
         python_package=y
     - name: Build Tests
+      if: steps.dependencies.outputs.missing_wheels != 'true'
       run: uv run scons -j4 build-tests
     - name: Run compiled tests
+      if: steps.dependencies.outputs.missing_wheels != 'true'
       run: uv run scons test-gtest test-legacy --debug=time
     - name: Run Python tests
+      if: steps.dependencies.outputs.missing_wheels != 'true'
       run: uv run pytest -raP -v -n auto --durations=50 test/python
       env:
         LD_LIBRARY_PATH: "${LD_LIBRARY_PATH}:build/lib"
@@ -359,8 +373,10 @@ jobs:
         echo "AR = '$BREW_PREFIX/bin/gcc-ar-$GCC_VER'" >> cantera.conf
         echo "extra_inc_dirs = '${BREW_PREFIX}/include'" >> cantera.conf
         echo "extra_lib_dirs = '${BREW_PREFIX}/lib'" >> cantera.conf
+        # Doxygen pulls in Homebrew fmt, which links against libc++. Use system_fmt=n
+        # to build the bundled fmt with the same GCC and libstdc++ as Cantera.
         uv run scons build env_vars=all -j3 debug=n --debug=time logging=debug \
-            python_package=y system_eigen=y
+            python_package=y system_eigen=y system_fmt=n
     - name: Build Tests
       run: uv run scons -j3 build-tests
     - name: Run compiled tests
