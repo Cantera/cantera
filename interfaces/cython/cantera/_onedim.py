@@ -1192,6 +1192,8 @@ class Sim1D:
     """
 
     domains: tuple[Domain1D, ...]
+    if TYPE_CHECKING:
+        _steady_callback: _Func1 | None
 
     def __init__(
         self, domains: _Sequence[Domain1D], *args: _Any, **kwargs: _Any
