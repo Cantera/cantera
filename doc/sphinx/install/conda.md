@@ -110,6 +110,22 @@ conda install --channel conda-forge cantera
 Alternatively, you can remove the `ct-dev` environment and follow Options 1 or 2 above
 to create a new environment.
 
+### Installing with Pixi
+
+To install Cantera’s Python interface from `conda-forge` with [Pixi](https://pixi.sh/),
+run these commands in a new project directory:
+
+```bash
+pixi init --channel conda-forge
+pixi add "python=3.12" cantera
+```
+
+Verify the installation by importing Cantera and printing its version:
+
+```bash
+pixi run python -c "import cantera; print(cantera.__version__)"
+```
+
 (sec-conda-python-upgrade)=
 
 ## Upgrading from an earlier Cantera version
