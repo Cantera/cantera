@@ -1,0 +1,39 @@
+[eigen]
+version = "5.0.1"
+sha256 = "e4de6b08f33fd8b8985d2f204381408c660bffa6170ac65b68ae1bd3cd575c0a"
+url = "https://gitlab.com/libeigen/eigen/-/archive/{version}/eigen-{version}.tar.bz2"
+
+[fmt]
+version = "12.2.0"
+sha256 = "a2f4a8d51178f954e4c339007f77edd76ba0cb2e36f87a48e5a5403d9be5878f"
+url = "https://github.com/fmtlib/fmt/releases/download/{version}/fmt-{version}.zip"
+
+[hdf5]
+version = "1.14.6"
+sha256 = "e4defbac30f50d64e1556374aa49e574417c9e72c6b1de7a4ff88c4b1bea6e9b"
+url = "https://github.com/HDFGroup/hdf5/releases/download/hdf5_{version}/hdf5-{version}.tar.gz"
+
+[highfive]
+version = "3.3.0"
+sha256 = "325cfbcf0c0296a6dd26f3b088801b7ebb8d6f109c0565c11d2d8c4af3253bff"
+url = "https://github.com/highfive-devs/HighFive/archive/refs/tags/v{version}.tar.gz"
+
+[libaec]
+version = "1.1.4"
+sha256 = "1b9f3b913d9111469a83820ab62bb6a9f3ec7a5f9b6d681761776aecbc7fefbe"
+url = "https://github.com/MathisRosenhauer/libaec/releases/download/v{version}/libaec-{version}.tar.gz"
+
+[sundials]
+version = "7.8.0"
+sha256 = "69ec92653e998e4841b59d363b3abf21299251991390f52917402737164ca574"
+url = "https://github.com/LLNL/sundials/releases/download/v{version}/sundials-{version}.tar.gz"
+
+[yaml-cpp]
+version = "0.9.0"
+sha256 = "298593d9c440fd9034b8b193d96318b76d49bc97c6ceadb7b0836edf0b6d7539"
+url = "https://github.com/jbeder/yaml-cpp/releases/download/yaml-cpp-{version}/yaml-cpp-yaml-cpp-{version}.tar.gz"
+
+[zlib]
+version = "1.3.1"
+sha256 = "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
+url = "https://github.com/madler/zlib/releases/download/v{version}/zlib-{version}.tar.gz"

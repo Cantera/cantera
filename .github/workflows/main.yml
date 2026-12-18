@@ -576,50 +576,6 @@ jobs:
             --delete --delete-excluded --filter='P .htaccess' \
             "${DOCS_OUTPUT_DIR}" ${RSYNC_USER}@${RSYNC_SERVER}:${RSYNC_DEST}
 
-  pyodide-wheel:
-    name: Build Pyodide wheel
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-        name: Checkout the repository
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - name: Set up Pixi
-        uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          environments: "wheel"
-      - name: Build and extract the sdist
-        id: build-sdist
-        run: |
-          pixi run -e wheel sdist
-          echo "cantera-sdist=$(find build/python_sdist/dist -name '*.tar.gz' -print)" >> "$GITHUB_OUTPUT"
-      - name: Find Pixi include directory
-        run: |
-          echo "Boost_INCLUDE_DIRS=$(pixi info --json | jq -r '.environments_info[] | select(.name == "wheel") | .prefix')/include" >> "${GITHUB_ENV}"
-      - uses: actions/cache@v6
-        with:
-          path: ${{ runner.temp }}/cibw-cache
-          key: cibw-${{ runner.os }}-${{ hashFiles('interfaces/python_sdist/pyproject.toml.in') }}
-          restore-keys: |
-            cibw-${{ runner.os }}-
-      - name: Build wheels
-        uses: pypa/cibuildwheel@b9e566a2b284570af229f6c2a33673410d0389a3 # v4.3.4
-        env:
-          CANTERA_TEST_DIR: ${{ github.workspace }}
-          CIBW_CACHE_PATH: ${{ runner.temp }}/cibw-cache
-        with:
-          package-dir: ./${{ steps.build-sdist.outputs.cantera-sdist }}
-          output-dir: ${{ github.workspace }}/build/pyodide_dist
-          only: "cp314-pyodide_wasm32"
-      - name: Upload Pyodide wheel artifact
-        uses: actions/upload-artifact@v7
-        with:
-          path: build/pyodide_dist/cantera-*.whl
-          name: cantera-wheel-pyodide
-          if-no-files-found: error
-          retention-days: 14
   run-examples:
     name: Run Python ${{ matrix.python-version }} examples on ${{ matrix.os }}, NumPy ${{ matrix.numpy || 'latest' }}
     runs-on: ${{ matrix.os }}

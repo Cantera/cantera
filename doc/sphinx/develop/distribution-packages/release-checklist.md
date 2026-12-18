@@ -104,7 +104,8 @@ maintainers.
     is the same as `tar`).
 
 - Build officially-maintained packages
-  - [PyPI](pypi-sdist-wheel)
+  - [PyPI](pypi-sdist-wheel) builds start when you push the release tag. Test the
+    artifacts and approve the `pypi` deployment in GitHub Actions.
   - [conda-forge](conda)
   - [Ubuntu](ubuntu-ppa)
 
