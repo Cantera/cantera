@@ -32,7 +32,9 @@ from cython.cimports.cantera.units import Units, UnitStack
 from cython.cimports.cantera.delegator import (
     CxxDelegatorPtr, assign_delegates,
     CxxPythonHandle, CxxExternalHandle)
-from ._types import Array as _Array, ArrayLike as _ArrayLike
+from ._types import (
+    Array as _Array, ArrayLike as _ArrayLike,
+    OptionalFloat as _OptionalFloat)
 from ._utils import AnyMap as _AnyMap, CanteraError
 from .func1 import _Func1Like
 from .units import Units as _Units, UnitStack as _UnitStack
@@ -372,9 +374,9 @@ class ArrheniusRate(ArrheniusRateBase):
 
     def __init__(
         self,
-        A: float | None = None,
-        b: float | None = None,
-        Ea: float | None = None,
+        A: _OptionalFloat = None,
+        b: _OptionalFloat = None,
+        Ea: _OptionalFloat = None,
         input_data: _ReactionRateInput[_ArrheniusParameters] | None = None,
         init: bool = True,
     ) -> None:
@@ -413,10 +415,10 @@ class BlowersMaselRate(ArrheniusRateBase):
 
     def __init__(
         self,
-        A: float | None = None,
-        b: float | None = None,
-        Ea0: float | None = None,
-        w: float | None = None,
+        A: _OptionalFloat = None,
+        b: _OptionalFloat = None,
+        Ea0: _OptionalFloat = None,
+        w: _OptionalFloat = None,
         input_data: _ReactionRateInput[_BlowersMaselParameters] | None = None,
         init: bool = True,
     ) -> None:
@@ -499,8 +501,8 @@ class TwoTempPlasmaRate(ArrheniusRateBase):
 
     def __init__(
         self,
-        A: float | None = None,
-        b: float | None = None,
+        A: _OptionalFloat = None,
+        b: _OptionalFloat = None,
         Ea_gas: float = 0.0,
         Ea_electron: float = 0.0,
         input_data: _ReactionRateInput[_TwoTempPlasmaParameters] | None = None,
@@ -1354,9 +1356,9 @@ class InterfaceArrheniusRate(InterfaceRateBase):
 
     def __init__(
         self,
-        A: float | None = None,
-        b: float | None = None,
-        Ea: float | None = None,
+        A: _OptionalFloat = None,
+        b: _OptionalFloat = None,
+        Ea: _OptionalFloat = None,
         input_data: _ReactionRateInput[_ArrheniusParameters] | None = None,
         init: bool = True,
     ) -> None:
@@ -1396,10 +1398,10 @@ class InterfaceBlowersMaselRate(InterfaceRateBase):
 
     def __init__(
         self,
-        A: float | None = None,
-        b: float | None = None,
-        Ea0: float | None = None,
-        w: float | None = None,
+        A: _OptionalFloat = None,
+        b: _OptionalFloat = None,
+        Ea0: _OptionalFloat = None,
+        w: _OptionalFloat = None,
         input_data: _ReactionRateInput[_BlowersMaselParameters] | None = None,
         init: bool = True,
     ) -> None:
@@ -1571,10 +1573,10 @@ class StickingBlowersMaselRate(StickRateBase):
 
     def __init__(
         self,
-        A: float | None = None,
-        b: float | None = None,
-        Ea0: float | None = None,
-        w: float | None = None,
+        A: _OptionalFloat = None,
+        b: _OptionalFloat = None,
+        Ea0: _OptionalFloat = None,
+        w: _OptionalFloat = None,
         input_data: _ReactionRateInput[_BlowersMaselParameters] | None = None,
         init: bool = True,
     ) -> None:
@@ -1667,7 +1669,7 @@ class ThirdBody:
         collider: _Str = "M",
         *,
         efficiencies: dict[str, float] | None = None,
-        default_efficiency: float | None = None,
+        default_efficiency: _OptionalFloat = None,
         init: bool = True,
     ) -> None:
         pass  # Placeholder for constructor type annotations

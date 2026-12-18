@@ -58,7 +58,7 @@ ipython = ">=9.10.0,<10"
 pyarrow = ">=23.0.1,<24"
 tqdm = ">=4.67.3,<5"
 go = ">=1.26.0,<2"
-mypy = ">=1.19.1,<2"
+mypy = ">=2.2,<3"
 pandas-stubs = ">=3.0.0.260204,<4"
 
 [feature.devtools.target.linux-64.dependencies]

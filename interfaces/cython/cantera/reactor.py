@@ -33,7 +33,9 @@ from cython.cimports.cantera._utils import (
 from cython.cimports.cantera.delegator import CxxDelegatorPtr, assign_delegates
 from cython.cimports.cantera.solutionbase import _SolutionBase, _wrap_Solution
 
-from ._types import Array as _Array, ArrayLike as _ArrayLike, LogLevel as _LogLevel
+from ._types import (
+    Array as _Array, ArrayLike as _ArrayLike, LogLevel as _LogLevel,
+    OptionalFloat as _OptionalFloat)
 from ._utils import CanteraError
 from .func1 import _Func1Like
 
@@ -65,7 +67,7 @@ class ReactorBase:
 
     def __init__(self, phase: _SolutionBase | None = None, *args: _Any,
                  clone: bool | None = None, name: str = "(none)",
-                 volume: float | None = None,
+                 volume: _OptionalFloat = None,
                  node_attr: dict[str, str] | None = None) -> None:
         self._inlets = []
         self._outlets = []
@@ -489,7 +491,7 @@ class Reactor(ReactorBase):
         return get_from_sparse(self.reactor.finiteDifferenceJacobian(),
                                self.n_vars, self.n_vars)
 
-    def set_advance_limit(self, name: str, limit: float | None) -> None:
+    def set_advance_limit(self, name: str, limit: _OptionalFloat) -> None:
         """
         Limit absolute change of component ``name`` during `ReactorNet.advance`.
         (positive ``limit`` values are considered; negative values disable a
@@ -906,7 +908,7 @@ class ReactorSurface(ReactorBase):
     def __init__(self, phase: _SolutionBase | None = None,
                  r: Reactor | _Sequence[Reactor] | None = None,
                  *, kind=None, clone: bool | None = None, name: str = "(none)",
-                 A: float | None = None,
+                 A: _OptionalFloat = None,
                  node_attr: dict[str, str] | None = None) -> None:
         super().__init__(phase, name=name)
 
@@ -1189,7 +1191,8 @@ class WallBase(ConnectorNode):
         self.wall = cython.cast(cython.pointer(CxxWallBase), self.node)
 
     def __init__(self, left: ReactorBase, right: ReactorBase, *, name: str = "(none)",
-                 A: float | None = None, K: float | None = None, U: float | None = None,
+                 A: _OptionalFloat = None, K: _OptionalFloat = None,
+                 U: _OptionalFloat = None,
                  Q: _Callable[[float], float] | None = None,
                  velocity: _Callable[[float], float] | None = None,
                  edge_attr: dict[str, str] | None = None) -> None:
@@ -2105,7 +2108,7 @@ class ReactorNet:
         return self.net.atol()
 
     @atol.setter
-    def atol(self, tol: float | None) -> None:
+    def atol(self, tol: _OptionalFloat) -> None:
         if tol is None:
             self.net.clearAbsoluteTolerance()
         else:

@@ -124,13 +124,13 @@ CVodesIntegrator::~CVodesIntegrator()
     SUNMatDestroy((SUNMatrix) m_linsol_matrix);
 
     if (m_y) {
-        N_VDestroy_Serial(m_y);
+        N_VDestroy(m_y);
     }
     if (m_abstol) {
-        N_VDestroy_Serial(m_abstol);
+        N_VDestroy(m_abstol);
     }
     if (m_dky) {
-        N_VDestroy_Serial(m_dky);
+        N_VDestroy(m_dky);
     }
     if (m_yS) {
         N_VDestroyVectorArray(m_yS, static_cast<int>(m_np));
@@ -155,7 +155,7 @@ void CVodesIntegrator::setTolerances(double reltol, span<const double> abstol)
     m_nabs = n;
     if (n != m_neq) {
         if (m_abstol) {
-            N_VDestroy_Serial(m_abstol);
+            N_VDestroy(m_abstol);
         }
         m_abstol = newNVector(n, m_sundials_ctx);
     }
@@ -271,7 +271,7 @@ void CVodesIntegrator::sensInit(double t0, FuncEval& func)
     for (size_t n = 0; n < m_np; n++) {
         N_VConst(0.0, m_yS[n]);
     }
-    N_VDestroy_Serial(y);
+    N_VDestroy(y);
 
     int flag = CVodeSensInit(m_cvode_mem, static_cast<int>(m_np),
                              CV_STAGGERED, CVSensRhsFn(0), m_yS);
@@ -292,12 +292,12 @@ void CVodesIntegrator::initialize(double t0, FuncEval& func)
         m_preconditioner->initialize(m_neq);
     }
     if (m_y) {
-        N_VDestroy_Serial(m_y); // free solution vector if already allocated
+        N_VDestroy(m_y); // free solution vector if already allocated
     }
     m_y = newNVector(m_neq, m_sundials_ctx); // allocate solution vector
     N_VConst(0.0, m_y);
     if (m_dky) {
-        N_VDestroy_Serial(m_dky); // free derivative vector if already allocated
+        N_VDestroy(m_dky); // free derivative vector if already allocated
     }
     m_dky = newNVector(m_neq, m_sundials_ctx); // allocate derivative vector
     N_VConst(0.0, m_dky);
