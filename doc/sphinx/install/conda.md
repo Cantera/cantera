@@ -126,6 +126,18 @@ Verify the installation by importing Cantera and printing its version:
 pixi run python -c "import cantera; print(cantera.__version__)"
 ```
 
+#### Installing a prerelease with Pixi
+
+Cantera prereleases are available from `conda-forge/label/cantera_dev`. Use a
+separate Pixi workspace and select matching versions of `cantera` and
+`libcantera` from that channel. This example installs the `3.2.0b1` beta:
+
+```bash
+pixi init -c conda-forge -c conda-forge/label/cantera_dev
+pixi add "python=3.13" "conda-forge/label/cantera_dev::cantera==3.2.0b1" "conda-forge/label/cantera_dev::libcantera==3.2.0b1"
+pixi run python -c "import cantera; print(cantera.__version__)"
+```
+
 (sec-conda-python-upgrade)=
 
 ## Upgrading from an earlier Cantera version
