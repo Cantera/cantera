@@ -137,6 +137,10 @@ protected:
     vector<double> m_frot_298;
     vector<double> m_rotrelax;
 
+    //! Self-diffusion coefficients (p * D_kk) derived from species viscosities
+    //! for the thermal L-matrix evaluation, kept separate from GasTransport::m_bdiff
+    vector<double> m_selfdiff;
+
     double m_lambda;
 
     // L matrix quantities
