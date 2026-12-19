@@ -305,6 +305,8 @@ jobs:
           grep -Eq "all versions of $packages have no wheels with a matching Python ABI tag" \
             "$log" || exit 1
           echo "::warning::Skipping prerelease tests until compatible nightly wheels are available"
+          echo "**Python ${{ matrix.python-version }} build and tests skipped.**" \
+            "Compatible nightly wheels are unavailable." >> "$GITHUB_STEP_SUMMARY"
           echo "missing_wheels=true" >> "$GITHUB_OUTPUT"
         fi
     - name: Build Cantera
