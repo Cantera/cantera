@@ -444,7 +444,6 @@ class stoichiometric_solid(phase):
 class stoichiometric_liquid(stoichiometric_solid): ...
 
 class metal(phase):
-    density: float
     def __init__(
         self,
         name: str = "",
@@ -456,7 +455,6 @@ class metal(phase):
         initial_state: state | None = None,
         options: _PhaseOptions | Sequence[_PhaseOptions] = (),
     ) -> None: ...
-    def get_yaml(self, out: CommentedMap) -> None: ...
 
 class liquid_vapor(phase):
     pure_fluids: dict[int, str]
