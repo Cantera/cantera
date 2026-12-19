@@ -157,33 +157,7 @@ The `wasm32` matrix target builds the [Pyodide wheels](pyodide-wheel).
 Linux builds for x86-64 and ARM64 use Cantera's
 [custom manylinux images](https://github.com/Cantera/cantera-base-manylinux),
 which include the native dependencies. The macOS ARM64 and Windows x64 jobs install
-Boost separately and build the remaining dependencies using
-`platform/ci_support/pypi/build_dependencies.py`.
-
-### Building macOS and Windows dependencies locally
-
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and the native
-compiler toolchain. On macOS, install Ninja as well. Windows builds use the Visual
-Studio 18 2026 generator. Run the following command from the repository root.
-
-```sh
-uv run platform/ci_support/pypi/build_dependencies.py build
-```
-
-The script uses Python 3.12 or newer and installs CMake 4.4 in its own environment.
-Each entry in `platform/ci_support/pypi/dependencies.toml` specifies a version,
-a download URL and a SHA-256 digest. Update the digest whenever the archive changes.
-The script downloads archives concurrently, verifies their hashes and installs the
-libraries in dependency order under `build/cache/<name>/<version>`. It prints the
-environment variables to set in your shell before building wheels. In Actions
-it writes them to `GITHUB_ENV`.
-
-The script reuses completed installations while the script, configuration, platform,
-CMake version and build settings match. Rebuilding HDF5 also rebuilds HighFive.
-CMake and compiler output appears in the **Build native dependencies** step log.
-On failure the script prints the working directory and leaves it in place for
-local debugging. On GitHub-hosted runners that directory disappears when the job
-ends. Successful builds remove their temporary directories.
+Boost separately and build the remaining dependencies from source.
 
 ## Publishing the sdist and wheels
 
