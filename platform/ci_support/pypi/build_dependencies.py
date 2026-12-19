@@ -3,7 +3,34 @@
 # requires-python = ">=3.12"
 # dependencies = ["cmake>=4.4,<4.5", "httpx2"]
 # ///
-"""Build the native dependencies for macOS and Windows Cantera wheels."""
+"""Build the native dependencies for macOS and Windows Cantera wheels.
+
+Install uv and a native compiler toolchain. On macOS, also install Ninja.
+Windows builds use the Visual Studio 18 2026 generator. From the repository
+root, run the following command in a shell.
+
+    uv run platform/ci_support/pypi/build_dependencies.py build
+
+uv runs the script with Python 3.12 or newer and installs CMake 4.4 in an
+isolated environment. Before building wheels, set the printed environment
+variables in your shell. In GitHub Actions, the script writes them to GITHUB_ENV.
+
+When updating a dependency in the adjacent dependencies.toml file, update
+version and sha256 together. The sha256 value must match the SHA-256 digest
+of the file downloaded from the specified URL.
+
+The script reuses installations under <project_path>/cache/<name>/<version>
+when their completion markers match the current build fingerprint. The
+fingerprint covers this script, dependencies.toml, the platform and architecture,
+the CMake version and generator, and the build settings. Rebuilding HDF5 also
+invalidates HighFive's completion marker.
+
+The script downloads source files concurrently and verifies all SHA-256 digests
+before building the libraries in dependency order. It removes each dependency's
+temporary directory after a successful installation. If a download or build
+fails, it preserves the directory and prints its path. In GitHub Actions, check
+the Build native dependencies step log for CMake and compiler output.
+"""
 
 import argparse
 import asyncio
