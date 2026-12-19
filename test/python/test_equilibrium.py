@@ -1080,8 +1080,9 @@ class TestSurfaceMultiphaseEquil:
     @pytest.mark.parametrize("surface_only", [False, True])
     @pytest.mark.parametrize("T_target,pressure", [(600, 90000), (800, 140000)])
     @pytest.mark.parametrize("y0", [0.2, 0.85])
+    @pytest.mark.parametrize("solver", ["vcs", "auto"])
     def test_fixed_pressure_temperature_motion(self, pair, surface_only, T_target,
-                                               pressure, y0):
+                                               pressure, y0, solver):
         # A/As and B/Bs have one inert atom each; the site size is one.
         # In the mixed system there is one Ar atom and one He atom in total.
         # For a surface alone both surface species carry one Ar atom.
@@ -1138,16 +1139,14 @@ class TestSurfaceMultiphaseEquil:
         before = matrix @ mix.species_moles
         assert abs(T0 - T_target) > 2
         assert total_property() == approx(target, rel=1e-12)
-        mix.equilibrate(pair, solver="vcs", rtol=1e-9)
+        mix.equilibrate(pair, solver=solver, rtol=1e-9)
         assert mix.T == approx(T_target, abs=3e-4)
         assert mix.P == approx(pressure, rel=1e-13)
         assert mix.species_moles == approx(expected, abs=3e-7)
         assert matrix @ mix.species_moles == approx(before, abs=3e-11)
         assert total_property() == approx(target, rel=3e-8)
 
-    @pytest.mark.parametrize("pair,solver", [("TP", "gibbs")] + [
-        (pair, solver) for pair in ("HP", "SP") for solver in ("auto", "gibbs")
-    ] + [
+    @pytest.mark.parametrize("pair,solver", [(pair, "gibbs") for pair in ("TP", "HP", "SP")] + [
         (pair, solver) for pair in ("TV", "HV", "UV", "SV")
         for solver in ("vcs", "auto", "gibbs")])
     @pytest.mark.parametrize("surface_only", [False, True])
@@ -1165,11 +1164,13 @@ class TestSurfaceMultiphaseEquil:
         mix = ct.Mixture([(gas, 1), (surf, 1)])
         self.check_rejected(mix, pair, "vcs", "neutral species with equal positive site sizes")
 
-    def test_failed_vcs_does_not_fall_back_to_gibbs(self):
+    @pytest.mark.parametrize("pair", ["TP", "HP", "SP"])
+    def test_failed_vcs_does_not_fall_back_to_gibbs(self, pair):
         gas, surf = self.make_phases()
         mix = ct.Mixture([(surf, 1), (gas, 1)])
-        self.check_rejected(mix, "TP", "auto",
-                            "Surface equilibrium requires the VCS solver", max_steps=0)
+        self.check_rejected(mix, pair, "auto",
+                            "Surface equilibrium requires the VCS solver.*VCS error:",
+                            max_steps=0)
 
     @pytest.mark.parametrize("kind", ["unequal", "charged", "coverage", "edge"])
     @pytest.mark.parametrize("solver", ["vcs", "auto"])
