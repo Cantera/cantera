@@ -61,8 +61,9 @@ class Mixture:
        for more information.
 
     Neutral ideal surface phases whose species all occupy the same number of sites
-    can be equilibrated at fixed TP using the VCS solver (or solver='auto'),
-    or at fixed HP or SP using only the explicit choice solver='vcs'.
+    can be equilibrated at fixed TP, HP, or SP with solver='vcs' or
+    solver='auto'. For mixtures containing surfaces, 'auto' does not fall
+    back to the Gibbs solver if VCS fails.
     Their initial site inventories, and therefore their areas at fixed site density,
     are conserved independently. The supplied phase amounts count kmol of surface
     species; the site inventory is this amount times the common species site size.
@@ -353,7 +354,8 @@ class Mixture:
             implementation of the solver to use. 'vcs' uses the solver
             implemented in the C++ class 'VCSnonideal', 'gibbs' uses the one
             implemented in class 'MultiPhaseEquil'. 'auto' will try the 'vcs'
-            solver first and then the 'gibbs' solver if that fails.
+            solver first and then the 'gibbs' solver if that fails, except
+            for mixtures containing surfaces, which require VCS.
         :param rtol:
             Error tolerance. Iteration will continue until (Delta mu)/RT is
             less than this value for each reaction. Note that this default is

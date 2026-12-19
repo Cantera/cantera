@@ -314,8 +314,9 @@ public:
      *  Set this mixture to chemical equilibrium by calling one of Cantera's
      *  equilibrium solvers. The XY parameter indicates what two thermodynamic
      *  quantities are to be held constant during the equilibration process.
-     *  Supported neutral ideal surfaces may use TP with 'vcs' or 'auto',
-     *  or HP and SP only with 'vcs'.
+     *  Supported neutral ideal surfaces may use TP, HP, or SP with 'vcs' or
+     *  'auto'. If VCS fails, 'auto' does not fall back to Gibbs for mixtures
+     *  containing surfaces.
      *
      *  @param XY      String representation of what two properties are being
      *                 held constant
@@ -323,7 +324,7 @@ public:
      *      If solver = 'vcs', the vcs_MultiPhaseEquil solver will be used. If
      *      solver = 'gibbs', the MultiPhaseEquil solver will be used. If solver
      *      = 'auto', the 'vcs' solver will be tried first, followed by the
-     *      'gibbs' solver if the first one fails.
+     *      'gibbs' solver if the first one fails and the mixture has no surfaces.
      *  @param rtol      Relative tolerance
      *  @param max_steps Maximum number of steps to take to find the solution
      *  @param max_iter  The maximum number of outer temperature or pressure

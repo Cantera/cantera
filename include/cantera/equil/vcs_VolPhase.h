@@ -364,6 +364,8 @@ public:
      * to enforce a charge neutrality constraint.
      *
      * @param tPhase Pointer to the ThermoPhase object
+     * @param siteConstraint Name of the site inventory constraint to add for this
+     *     phase, or an empty string if no site constraint is needed.
      */
     size_t transferElementsFM(const ThermoPhase* const tPhase,
                               const string& siteConstraint = "");

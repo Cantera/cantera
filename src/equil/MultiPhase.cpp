@@ -618,14 +618,13 @@ void MultiPhase::equilibrate(const string& XY, const string& solver,
     double initial_T = m_temp;
     double initial_P = m_press;
     int ixy = _equilflag(XY.c_str());
-    const bool supportsSurface = (ixy == TP && solver != "gibbs")
-        || ((ixy == HP || ixy == SP) && solver == "vcs");
-    for (size_t i = 0; i < nPhases(); i++) {
-        if (m_phase[i]->nDim() != 3 && !supportsSurface) {
-            throw CanteraError("MultiPhase::equilibrate",
-                "Surface equilibrium is supported only at fixed TP with solver='vcs' "
-                "or solver='auto', or at fixed HP or SP with solver='vcs'.");
-        }
+    const bool hasSurface = std::any_of(m_phase.begin(), m_phase.end(),
+        [](const auto& phase) { return phase->nDim() != 3; });
+    if (hasSurface && ((ixy != TP && ixy != HP && ixy != SP)
+                       || (solver != "auto" && solver != "vcs"))) {
+        throw CanteraError("MultiPhase::equilibrate",
+            "Surface equilibrium is supported only at fixed TP, HP, or SP "
+            "with solver='vcs' or solver='auto'.");
     }
     EquilPhaseGuard phase_guard(*this);
     if (solver == "auto" || solver == "vcs") {
@@ -648,9 +647,13 @@ void MultiPhase::equilibrate(const string& XY, const string& solver,
             m_temp = initial_T;
             m_press = initial_P;
             updatePhases();
-            if (solver == "auto") {
-            } else {
+            if (solver == "vcs") {
                 throw;
+            }
+            if (hasSurface) {
+                throw CanteraError("MultiPhase::equilibrate",
+                    "Surface equilibrium requires the VCS solver; the Gibbs solver "
+                    "is not supported. VCS error: {}", err.what());
             }
         }
     }
