@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from pytest import approx
 import re
+import sys
 
 import cantera as ct
 
@@ -4504,3 +4505,36 @@ class TestNonIdealConstPressureEnergy:
         assert net.linear_solver_type == "GMRES"
         assert reactor.mass * reactor.phase.h == approx(H0, rel=1e-8)
         assert reactor.T > 1050.0
+
+
+@pytest.mark.skipif(sys.platform == "emscripten", reason="requires Python worker threads")
+@pytest.mark.parametrize("method", ["advance", "step"])
+def test_guarded_solver_callback_reentry(method):
+    from concurrent.futures import ThreadPoolExecutor
+
+    gas = ct.Solution("h2o2.yaml")
+    reactor = ct.IdealGasReactor(gas, clone=True)
+    reservoir = ct.Reservoir(gas, clone=True)
+    phase = reactor.phase
+    calls = []
+
+    def heat_rate(t):
+        if not calls:
+            calls.append(phase.enthalpy_mass)
+            with pytest.raises(RuntimeError, match="Cannot re-enter"):
+                net.step()
+            with pytest.raises(RuntimeError, match="Cannot re-enter"):
+                gas.TP = 900, ct.one_atm
+            with pytest.raises(RuntimeError, match="Another thread"):
+                pool.submit(lambda: gas.viscosity).result(timeout=5)
+        return 0.0
+
+    wall = ct.Wall(reactor, reservoir, Q=heat_rate)
+    net = ct.ReactorNet([reactor])
+    with ThreadPoolExecutor(1) as pool:
+        if method == "advance":
+            net.advance(1e-6)
+        else:
+            net.step()
+        assert calls and math.isfinite(calls[0])
+        assert math.isfinite(pool.submit(lambda: phase.enthalpy_mass).result(timeout=5))

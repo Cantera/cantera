@@ -17,6 +17,8 @@ from typing import Any as _Any, TypeAlias as _TypeAlias, TypedDict as _TypedDict
 import numpy as np
 
 import cython
+from cython.cimports.libcpp.utility import move
+from cython.cimports.cantera._utils import PythonOperationKind, enter_operation, leave_operation
 import cython.cimports.numpy as cnp  # Required: triggers import_array() for PyArray_SIZE
 from cython.cimports.cantera.reaction import CustomRate, ExtensibleRate, Reaction
 from cython.cimports.cantera._utils import stringify, pystr, anymap_to_py, py_to_anymap
@@ -54,31 +56,39 @@ _DerivativeSettings = _TypedDict(
 # cause "layout conflicts" when creating derived classes with multiple bases,
 # such as class Solution. [Cython 0.16]
 @cython.cfunc
+def get_kinetics_array(
+    kin: Kinetics, method: kineticsMethod1d, per_species: cython.bint,
+) -> np.ndarray:
+    size: cnp.npy_intp
+    data: cnp.ndarray
+    enter_operation(PythonOperationKind.Read)
+    try:
+        if per_species:
+            size = kin.kinetics.nTotalSpecies()
+        else:
+            size = kin.kinetics.nReactions()
+        data = cnp.PyArray_SimpleNew(1, cython.address(size), cnp.NPY_DOUBLE)
+        if size:
+            ptr: cython.p_double = cython.cast(cython.p_double, cnp.PyArray_DATA(data))
+            method(kin.kinetics, span[cython.double](ptr, cython.cast(cython.size_t, size)))
+    finally:
+        leave_operation()
+    return data
+
+
+@cython.cfunc
 def get_species_array(kin: Kinetics, method: kineticsMethod1d) -> np.ndarray:
-    data = np.empty(kin.n_total_species)
-    if kin.n_total_species == 0:
-        return data
-    cdata: cython.double[::1] = data
-    view: span[cython.double] = span[cython.double](
-        cython.address(cdata[0]), cython.cast(cython.size_t, data.size))
-    method(kin.kinetics, view)
+    data = get_kinetics_array(kin, method, True)
     # @todo: Fix _selected_species to work with interface kinetics
-    if kin._selected_species.size:
-        return data[kin._selected_species]
-    else:
-        return data
+    selected = kin._selected_species
+    if data.size and selected.size:
+        return data[selected]
+    return data
 
 
 @cython.cfunc
 def get_reaction_array(kin: Kinetics, method: kineticsMethod1d) -> np.ndarray:
-    data = np.empty(kin.n_reactions)
-    if kin.n_reactions == 0:
-        return data
-    cdata: cython.double[::1] = data
-    view: span[cython.double] = span[cython.double](
-        cython.address(cdata[0]), cython.cast(cython.size_t, data.size))
-    method(kin.kinetics, view)
-    return data
+    return get_kinetics_array(kin, method, False)
 
 
 @cython.cfunc
@@ -131,6 +141,19 @@ def get_from_sparse(smat: CxxSparseMatrix, rows: cython.int, cols: cython.int):
         return _utils._scipy_sparse.csc_matrix(tup, shape=(rows, cols))
     else:
         return get_dense(smat)
+
+
+@cython.cfunc
+def get_kinetics_matrix(kin: Kinetics, method: kineticsMatrixMethod):
+    matrix: CxxSparseMatrix
+    enter_operation(PythonOperationKind.Read)
+    try:
+        matrix = method(kin.kinetics)
+    finally:
+        leave_operation()
+    rows: cython.int = matrix.rows()
+    cols: cython.int = matrix.cols()
+    return get_from_sparse(move(matrix), rows, cols)
 
 
 @cython.cclass
@@ -352,8 +375,7 @@ class Kinetics(_SolutionBase):
 
             Method was changed to a property in Cantera 3.0.
         """
-        return get_from_sparse(self.kinetics.reactantStoichCoeffs(),
-                               self.n_total_species, self.n_reactions)
+        return get_kinetics_matrix(self, kin_reactantStoichCoeffs)
 
     @property
     def product_stoich_coeffs(self) -> _Array:
@@ -368,8 +390,7 @@ class Kinetics(_SolutionBase):
 
             Method was changed to a property in Cantera 3.0.
         """
-        return get_from_sparse(self.kinetics.productStoichCoeffs(),
-                               self.n_total_species, self.n_reactions)
+        return get_kinetics_matrix(self, kin_productStoichCoeffs)
 
     @property
     def product_stoich_coeffs_reversible(self) -> _Array:
@@ -380,8 +401,7 @@ class Kinetics(_SolutionBase):
 
         For sparse output, set ``ct.use_sparse(True)``.
         """
-        return get_from_sparse(self.kinetics.revProductStoichCoeffs(),
-                               self.n_total_species, self.n_reactions)
+        return get_kinetics_matrix(self, kin_revProductStoichCoeffs)
 
     @property
     def forward_rates_of_progress(self) -> _Array:
@@ -580,8 +600,7 @@ class Kinetics(_SolutionBase):
             This property is an experimental part of the Cantera API and
             may be changed or removed without notice.
         """
-        return get_from_sparse(self.kinetics.fwdRatesOfProgress_ddX(),
-                               self.n_reactions, self.n_total_species)
+        return get_kinetics_matrix(self, kin_fwdRatesOfProgress_ddX)
 
     @property
     def forward_rates_of_progress_ddCi(self) -> _Array:
@@ -601,8 +620,7 @@ class Kinetics(_SolutionBase):
 
         .. versionadded:: 3.0
         """
-        return get_from_sparse(self.kinetics.fwdRatesOfProgress_ddCi(),
-                               self.n_reactions, self.n_total_species)
+        return get_kinetics_matrix(self, kin_fwdRatesOfProgress_ddCi)
 
     @property
     def reverse_rates_of_progress_ddT(self) -> _Array:
@@ -648,8 +666,7 @@ class Kinetics(_SolutionBase):
             This property is an experimental part of the Cantera API and
             may be changed or removed without notice.
         """
-        return get_from_sparse(self.kinetics.revRatesOfProgress_ddX(),
-                               self.n_reactions, self.n_total_species)
+        return get_kinetics_matrix(self, kin_revRatesOfProgress_ddX)
 
     @property
     def reverse_rates_of_progress_ddCi(self) -> _Array:
@@ -669,8 +686,7 @@ class Kinetics(_SolutionBase):
 
         .. versionadded:: 3.0
         """
-        return get_from_sparse(self.kinetics.revRatesOfProgress_ddCi(),
-                               self.n_reactions, self.n_total_species)
+        return get_kinetics_matrix(self, kin_revRatesOfProgress_ddCi)
 
     @property
     def net_rates_of_progress_ddT(self) -> _Array:
@@ -716,8 +732,7 @@ class Kinetics(_SolutionBase):
             This property is an experimental part of the Cantera API and
             may be changed or removed without notice.
         """
-        return get_from_sparse(self.kinetics.netRatesOfProgress_ddX(),
-                               self.n_reactions, self.n_total_species)
+        return get_kinetics_matrix(self, kin_netRatesOfProgress_ddX)
 
     @property
     def net_rates_of_progress_ddCi(self) -> _Array:
@@ -736,8 +751,7 @@ class Kinetics(_SolutionBase):
 
         .. versionadded:: 3.0
         """
-        return get_from_sparse(self.kinetics.netRatesOfProgress_ddCi(),
-                               self.n_reactions, self.n_total_species)
+        return get_kinetics_matrix(self, kin_netRatesOfProgress_ddCi)
 
     @property
     def creation_rates_ddT(self) -> _Array:
@@ -783,8 +797,7 @@ class Kinetics(_SolutionBase):
             This property is an experimental part of the Cantera API and
             may be changed or removed without notice.
         """
-        return get_from_sparse(self.kinetics.creationRates_ddX(),
-                               self.n_total_species, self.n_total_species)
+        return get_kinetics_matrix(self, kin_creationRates_ddX)
 
     @property
     def creation_rates_ddCi(self) -> _Array:
@@ -806,8 +819,7 @@ class Kinetics(_SolutionBase):
 
         .. versionadded:: 3.0
         """
-        return get_from_sparse(self.kinetics.creationRates_ddCi(),
-                               self.n_total_species, self.n_total_species)
+        return get_kinetics_matrix(self, kin_creationRates_ddCi)
 
     @property
     def destruction_rates_ddT(self) -> _Array:
@@ -853,8 +865,7 @@ class Kinetics(_SolutionBase):
             This property is an experimental part of the Cantera API and
             may be changed or removed without notice.
         """
-        return get_from_sparse(self.kinetics.destructionRates_ddX(),
-                               self.n_total_species, self.n_total_species)
+        return get_kinetics_matrix(self, kin_destructionRates_ddX)
 
     @property
     def destruction_rates_ddCi(self) -> _Array:
@@ -874,8 +885,7 @@ class Kinetics(_SolutionBase):
 
         .. versionadded:: 3.0
         """
-        return get_from_sparse(self.kinetics.destructionRates_ddCi(),
-                               self.n_total_species, self.n_total_species)
+        return get_kinetics_matrix(self, kin_destructionRates_ddCi)
 
     @property
     def net_production_rates_ddT(self) -> _Array:
@@ -921,8 +931,7 @@ class Kinetics(_SolutionBase):
             This property is an experimental part of the Cantera API and
             may be changed or removed without notice.
         """
-        return get_from_sparse(self.kinetics.netProductionRates_ddX(),
-                               self.n_total_species, self.n_total_species)
+        return get_kinetics_matrix(self, kin_netProductionRates_ddX)
 
     @property
     def net_production_rates_ddCi(self) -> _Array:
@@ -942,8 +951,7 @@ class Kinetics(_SolutionBase):
 
         .. versionadded:: 3.0
         """
-        return get_from_sparse(self.kinetics.netProductionRates_ddCi(),
-                               self.n_total_species, self.n_total_species)
+        return get_kinetics_matrix(self, kin_netProductionRates_ddCi)
 
     @property
     def delta_enthalpy(self) -> _Array:

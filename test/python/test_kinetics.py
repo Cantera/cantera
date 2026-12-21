@@ -4,6 +4,9 @@ import numpy as np
 import pytest
 from pytest import approx
 import re
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import cantera as ct
 
@@ -32,6 +35,48 @@ class TestKinetics:
         assert phase.n_reactions == 29
         assert phase.n_total_species == 10
         assert phase.n_phases == 1
+
+    @pytest.mark.skipif(getattr(sys, "_is_gil_enabled", lambda: True)(),
+                        reason="requires GIL-disabled Python")
+    @pytest.mark.parametrize("rates_property,production_property", [
+        ("forward_rate_constants", "net_production_rates"),
+        ("forward_rates_of_progress_ddCi", "net_production_rates_ddX"),
+    ])
+    def test_concurrent_rate_arrays(self, phase, rates_property, production_property):
+        states = [(800, 2 * ct.one_atm), (1400, ct.one_atm)]
+        reference = ct.Solution("h2o2.yaml", transport_model=None)
+        reference.TPX = phase.TPX
+        species = ["H2", "OH", "H2O"]
+        expected_rates, expected_production = [], []
+        for state in states:
+            reference.TP = state
+            expected_rates.append(getattr(reference, rates_property))
+            expected_production.append(getattr(reference[species], production_property))
+
+        alias = phase[species]
+        start = Barrier(3, timeout=10)
+        repeats = 200
+
+        def update():
+            for i in range(repeats):
+                start.wait()
+                phase.TP = states[i % 2]
+
+        def read(obj, name):
+            values = []
+            for _ in range(repeats):
+                start.wait()
+                values.append(getattr(obj, name))
+            return values
+
+        with ThreadPoolExecutor(3) as pool:
+            writer = pool.submit(update)
+            rates = pool.submit(read, phase, rates_property)
+            production = pool.submit(read, alias, production_property)
+            writer.result()
+        for future, expected in [(rates, expected_rates), (production, expected_production)]:
+            for value in future.result():
+                assert any(np.allclose(value, ref, rtol=1e-12, atol=0) for ref in expected)
 
     def test_is_reversible(self, phase):
         for i in range(phase.n_reactions):
@@ -150,6 +195,27 @@ class TestKinetics:
         assert (nu_p_sparse.toarray() == nu_p_dense).all()
 
         ct.use_sparse(False)
+
+    @pytest.mark.skipif(sys.platform == "emscripten", reason="requires worker threads")
+    @pytest.mark.skipif(isinstance(_scipy_sparse, ImportError), reason="requires scipy")
+    def test_sparse_derivative_snapshot(self, phase, monkeypatch):
+        expected = phase.net_production_rates_ddX
+        constructor = _scipy_sparse.csc_matrix
+
+        def change_state_then_convert(*args, **kwargs):
+            pool.submit(setattr, phase, "TP", (1400, ct.one_atm)).result(timeout=5)
+            return constructor(*args, **kwargs)
+
+        with ThreadPoolExecutor(1) as pool:
+            ct.use_sparse(True)
+            try:
+                monkeypatch.setattr(_scipy_sparse, "csc_matrix", change_state_then_convert)
+                matrix = phase.net_production_rates_ddX
+            finally:
+                ct.use_sparse(False)
+        assert phase.T == 1400
+        np.testing.assert_allclose(matrix.toarray(), expected, rtol=1e-12, atol=0)
+        assert not np.allclose(phase.net_production_rates_ddX, expected)
 
     def test_rates_of_progress(self, phase):
         assert len(phase.net_rates_of_progress) == phase.n_reactions

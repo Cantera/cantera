@@ -77,7 +77,7 @@ import importlib as _importlib
 from libc.stdlib cimport malloc
 from libc.string cimport strcpy
 
-from ._utils cimport stringify, pystr, anymap_to_py, py_to_anymap
+from ._utils cimport stringify, pystr, anymap_to_py, py_to_anymap, _operation_guard
 from .units cimport Units, UnitStack
 from .reaction cimport (ExtensibleRate, ExtensibleRateData, CxxReaction,
     CxxReactionRateDelegator, CxxReactionDataDelegator)
@@ -208,6 +208,8 @@ cdef void callback_v_vETr(PyFuncInfo& funcInfo,
 
 # Wrapper for functions of type double(void*)
 cdef int callback_d_vp(PyFuncInfo& funcInfo, double& out, void* obj) noexcept:
+    # Shared by ExtensibleRateData.update and ExtensibleRate.eval.
+    cdef bint guarded = _operation_guard.enterCallback()
     try:
         ret = (<object>funcInfo.func())(<object>obj)
         if ret is None:
@@ -219,6 +221,9 @@ cdef int callback_d_vp(PyFuncInfo& funcInfo, double& out, void* obj) noexcept:
         exc_type, exc_value = _sys.exc_info()[:2]
         funcInfo.setExceptionType(<PyObject*>exc_type)
         funcInfo.setExceptionValue(<PyObject*>exc_value)
+    finally:
+        if guarded:
+            _operation_guard.leaveCallback()
     return -1
 
 # Wrapper for functions of type string(size_t)

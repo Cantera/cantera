@@ -2,6 +2,7 @@
 // at https://cantera.org/license.txt for license and copyright information.
 
 #include "cantera/kinetics/BulkKinetics.h"
+#include "RateUpdateGuard.h"
 #include "cantera/kinetics/Reaction.h"
 #include "cantera/thermo/ThermoPhase.h"
 #include "cantera/numerics/eigen_dense.h"
@@ -456,6 +457,7 @@ Eigen::SparseMatrix<double> BulkKinetics::netRatesOfProgress_ddCi()
 
 void BulkKinetics::updateROP()
 {
+    RateUpdateGuard guard(this);
     static const int cacheId = m_cache.getId();
     CachedScalar last = m_cache.getScalar(cacheId);
     double T = thermo().temperature();
