@@ -934,6 +934,43 @@ Additional fields:
 
   *Parameters used for the `Boltzmann-two-term` distribution:*
 
+  `growth-model`
+  : Model used to account for electron density growth or decay due to ionization
+    and attachment when solving the two-term Boltzmann equation. Three options
+    are supported:
+
+    - `temporal`: Assumes spatially uniform conditions with an electron density
+      that grows or decays exponentially in time. The net electron production
+      frequency contributes to both the growth term and the modified
+      momentum-transfer cross section used in the Boltzmann equation and
+      transport coefficients. This model can be employed to model pulsed
+      Townsend experiments.
+
+    - `spatial`: Assumes steady-state conditions with an electron density that
+      grows or decays exponentially in space. The spatial growth coefficient
+      (Townsend coefficient) is calculated from the electron mobility,
+      diffusivity, and net electron production frequency. This model requires
+      a real-valued Townsend coefficient and assumes a stationary electric
+      field. It is adapted for steady-state Townsend experiments modeling.
+
+    - `none`: Neglects electron density growth and decay in the Boltzmann
+      equation. Ionization is treated as excitation, without introducing
+      secondary electrons into the EEDF, and attachment is omitted from the
+      EEDF calculation, including its contribution to the total momentum-transfer
+      cross section. The corresponding chemical reactions and their cross-section
+      data are retained in the chemical kinetics mechanism. Some discharge types
+      cannot be described by `temporal` nor `spatial` growth models {cite:t}`hagelaar2005`:
+      in a dc positive column, for example, net production is balanced by transverse
+      diffusion loss.
+
+    The default is `temporal`. This option is only supported for the
+    `Boltzmann-two-term` distribution and applies to both explicit and generated
+    energy grids. See {cite:t}`hagelaar2005` for the physical formulation of
+    these growth models.
+
+    :::{versionadded} 4.0
+    :::
+
   `energy-level-spacing`
   : The type of sequence defining the energy level spacing. Three options are accepted:
     "linear", "quadratic", "geometric". Used in conjunction with `grid-cell-count` and
@@ -1043,6 +1080,7 @@ Examples:
   transport: ionized-gas
   electron-energy-distribution:
     type: Boltzmann-two-term
+    growth-model: spatial
     initial-max-energy-level: 60
     grid-cell-count: 301
     energy-level-spacing: linear
