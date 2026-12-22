@@ -194,7 +194,8 @@ def _process_threshold(process: etree.Element) -> float | None:
 def _load_product_mapping(mappingfile: str | Path | None) -> dict[str, dict[str, str]]:
     if mappingfile is None:
         return {"products": {}}
-    data = yaml.YAML(typ="safe").load(Path(mappingfile).read_text()) or {}
+    text = Path(mappingfile).read_text(encoding="utf-8")
+    data = yaml.YAML(typ="safe").load(text) or {}
     if not isinstance(data, dict):
         raise ValueError("The product mapping file must contain a YAML mapping.")
     if not isinstance(data.get("products", {}), dict):
@@ -308,7 +309,7 @@ def convert(
     """
     if inpfile is not None:
         inpfile = Path(inpfile)
-        lxcat_text = inpfile.read_text().lstrip()
+        lxcat_text = inpfile.read_bytes().lstrip()
         if outfile is None:
             outfile = inpfile.with_suffix(".yaml")
     else:
@@ -350,14 +351,14 @@ def convert(
                     registerProcess(process, process_list, gas, bool(insert), mapping)
 
     if not insert:
-        with Path(outfile).open("w") as output_file:
+        with Path(outfile).open("w", encoding="utf-8") as output_file:
             emitter.dump({"electron-collisions": process_list}, output_file)
     else:
         # Let Cantera serialize a self-contained mechanism before adding the new
         # collision definitions. This preserves species from external YAML files.
         units = None
         assert mechfile is not None
-        with open(mechfile, "r") as mech:
+        with open(mechfile, "r", encoding="utf-8") as mech:
             data = yaml.YAML(typ="rt").load(mech)
             if "units" in data:
                 units = data["units"]
@@ -365,7 +366,7 @@ def convert(
         gas.write_yaml(outfile, units=units)
 
         formatter = yaml.YAML(typ="rt")
-        with Path(outfile).open("r") as input_file:
+        with Path(outfile).open("r", encoding="utf-8") as input_file:
             output_data = formatter.load(input_file)
         output_data.setdefault("electron-collisions", CommentedSeq()).extend(
             item.as_mapping() for item in process_list)
@@ -375,7 +376,7 @@ def convert(
                 if phase_node["name"] == gas.name:
                     _enable_electron_reactions(phase_node)
                     break
-        with Path(outfile).open("w") as output_file:
+        with Path(outfile).open("w", encoding="utf-8") as output_file:
             formatter.dump(output_data, output_file)
 
 
