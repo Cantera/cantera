@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       matrix:
-        python-version: ['3.12', '3.13', '3.14']
+        python-version: ['3.12', '3.13', '3.14', '3.15']
         os: ['ubuntu-24.04']
         architecture: ['x64']
         numpy: ['']
@@ -200,7 +200,7 @@ jobs:
     strategy:
       matrix:
         macos-version: ['macos-15', 'macos-26']
-        python-version: ['3.12', '3.13', '3.14']
+        python-version: ['3.12', '3.13', '3.14', '3.15']
       fail-fast: false
     steps:
     - uses: actions/checkout@v7
@@ -594,11 +594,15 @@ jobs:
           numpy: ""
           libhdf5: "libhdf5-103-1t64"
         - os: "ubuntu-24.04"
+          python-version: "3.13"
+          numpy: ""
+          libhdf5: "libhdf5-103-1t64"
+        - os: "ubuntu-24.04"
           python-version: "3.14"
           numpy: ""
           libhdf5: "libhdf5-103-1t64"
         - os: "ubuntu-24.04"
-          python-version: "3.13"
+          python-version: "3.15"
           numpy: ""
           libhdf5: "libhdf5-103-1t64"
       fail-fast: false
@@ -764,6 +768,8 @@ jobs:
           fmt-ver: '11.0'
         - python-version: '3.14'
           fmt-ver: '12.0'
+        - python-version: '3.15'
+          fmt-ver: '12.0'
       fail-fast: false
     steps:
     - uses: actions/checkout@v7
@@ -836,7 +842,7 @@ jobs:
       BOOST_URL: https://github.com/boostorg/boost/releases/download/boost-1.87.0/boost-1.87.0-b2-nodocs.7z
     strategy:
       matrix:
-        python-version: ["3.12", "3.13", "3.14"]
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
       fail-fast: false
     steps:
       - uses: actions/checkout@v7
