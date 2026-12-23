@@ -808,7 +808,7 @@ jobs:
         $paths = @('Library/bin/cantera_shared.dll',
             'Library/include/cantera/base/Solution.h', 'Scripts/ck2yaml.exe',
             'share/cantera/data/gri30.yaml', 'share/cantera/samples',
-            'share/cantera/samples/python', 'Lib/site-packages/cantera')
+            'share/cantera/samples/python')
         Foreach ($path in $paths) {
           if (-not (Test-Path $Env:CONDA_PREFIX/$path)) {
             echo "$path not found in install directory"
@@ -818,7 +818,16 @@ jobs:
     - name: Test Essentials
       # ensure that Python package loads and converter scripts work
       run: |
-        python -c 'import cantera as ct; import sys; sys.exit(0) if ct.__version__.startswith("3.1.0") else sys.exit(1)'
+        @'
+        import sysconfig
+        from importlib.metadata import version
+        from pathlib import Path
+        import cantera as ct
+
+        assert Path(ct.__file__).parent == Path(sysconfig.get_path("platlib")) / "cantera"
+        assert ct.__version__ == version("cantera")
+        '@ | python -I -
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         ck2yaml --input=test/data/h2o2.inp --output=h2o2-test.yaml
         if (-not (Test-Path h2o2-test.yaml)) { exit 1 }
         cti2yaml test/data/ch4_ion.cti ch4_ion-test.yaml

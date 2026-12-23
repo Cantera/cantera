@@ -141,3 +141,9 @@ audit-command = ""
 build-frontend = "pyodide-build"
 test-command = "python -m pytest -vv --durations=100 \"${CANTERA_TEST_DIR}/test/python\""
 environment = { CANTERA_PYODIDE="ON", CT_SKIP_SLOW="1" }
+
+[[tool.cibuildwheel.overrides]]
+# Pyodide 315.0.0a2 does not provide a pandas wheel.
+# Remove this override once https://github.com/pandas-dev/pandas/pull/72529 ships a wheel.
+select = "cp315-pyodide_wasm32"
+test-extras = ["units", "graphviz"]
