@@ -251,7 +251,8 @@ pair<size_t, size_t> Kinetics::checkDuplicates(bool throw_err, bool fix)
     }
 }
 
-double Kinetics::checkDuplicateStoich(map<int, double>& r1, map<int, double>& r2) const
+double Kinetics::checkDuplicateStoich(const map<int, double>& r1,
+                                const map<int, double>& r2) const
 {
     auto ref = std::find_if(r1.cbegin(), r1.cend(),
         [](const auto& entry) { return entry.second != 0.0; });
@@ -259,13 +260,8 @@ double Kinetics::checkDuplicateStoich(map<int, double>& r1, map<int, double>& r2
         return 0.0;
     }
 
-    auto coefficient = [](const auto& stoich, int k) {
-        auto it = stoich.find(k);
-        return it == stoich.end() ? 0.0 : it->second;
-    };
-
     auto match = [&](int direction) {
-        double ratio = coefficient(r2, direction * ref->first) / ref->second;
+        double ratio = getValue(r2, direction * ref->first, 0.0) / ref->second;
         if (ratio == 0.0) {
             return 0.0;
         }
@@ -273,14 +269,14 @@ double Kinetics::checkDuplicateStoich(map<int, double>& r1, map<int, double>& r2
         // reaction swaps the reactant and product keys.
         for (const auto& [k, v] : r1) {
             if (v != 0.0) {
-                double w = coefficient(r2, direction * k);
+                double w = getValue(r2, direction * k, 0.0);
                 if (w == 0.0 || fabs(w / v - ratio) > 1.e-8) {
                     return 0.0;
                 }
             }
         }
         for (const auto& [k, v] : r2) {
-            if (v != 0.0 && coefficient(r1, direction * k) == 0.0) {
+            if (v != 0.0 && getValue(r1, direction * k, 0.0) == 0.0) {
                 return 0.0;
             }
         }

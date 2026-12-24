@@ -1471,7 +1471,8 @@ protected:
      *  @return 0.0 if the stoichiometries are not multiples of one another
      *    Otherwise, it returns the ratio of the stoichiometric coefficients.
      */
-    double checkDuplicateStoich(map<int, double>& r1, map<int, double>& r2) const;
+    double checkDuplicateStoich(const map<int, double>& r1,
+                                const map<int, double>& r2) const;
 
     //! Vector of rate handlers
     vector<unique_ptr<MultiRateBase>> m_rateHandlers;
