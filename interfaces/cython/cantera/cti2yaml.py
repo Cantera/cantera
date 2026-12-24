@@ -1667,7 +1667,7 @@ def convert(filename=None, output_name=None, text=None, encoding="latin-1"):
         if hasattr(cls, 'to_yaml'):
             emitter.register_class(cls)
 
-    with output_name.open('w') as dest:
+    with output_name.open("w", encoding="utf-8") as dest:
         if description:
             emitter.dump(
                 BlockMap([

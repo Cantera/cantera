@@ -1590,7 +1590,8 @@ class Parser:
         Load a Chemkin-format input file from ``path`` on disk.
         """
         lines = []
-        self.raw_lines = Path(path).read_text(errors='ignore').splitlines()
+        text = Path(path).read_text(encoding="utf-8", errors="ignore")
+        self.raw_lines = text.splitlines()
         for i, line in enumerate(self.raw_lines):
             if '!' in line:
                 line, comment = line.split('!', 1)
@@ -1986,7 +1987,8 @@ class Parser:
             reaction.index = index + 1
 
     def load_transport_file(self, path):
-        self.raw_lines = Path(path).read_text(errors='ignore').splitlines()
+        text = Path(path).read_text(encoding="utf-8", errors="ignore")
+        self.raw_lines = text.splitlines()
         lines = []
         for i, line in enumerate(self.raw_lines):
             if '!' in line:
@@ -2053,7 +2055,7 @@ class Parser:
         emitter.register_class(TransportData)
         emitter.register_class(Reaction)
 
-        with open(out_name, 'w') as dest:
+        with open(out_name, "w", encoding="utf-8") as dest:
             have_transport = True
             for s in self.species_list:
                 if not s.transport:

@@ -710,7 +710,7 @@ def convert(
                 separate_file=True,
             ),
         ]
-        thermo_path.write_text("\n".join(thermo_text))
+        thermo_path.write_text("\n".join(thermo_text), encoding="utf-8")
 
     all_reactions = solution.reactions()
     if all_reactions:
@@ -723,9 +723,9 @@ def convert(
             header_text,
             build_transport_text(all_species, separate_file=True),
         ]
-        transport_path.write_text("\n".join(transport_text))
+        transport_path.write_text("\n".join(transport_text), encoding="utf-8")
 
-    mechanism_path.write_text("\n".join(mechanism_text))
+    mechanism_path.write_text("\n".join(mechanism_text), encoding="utf-8")
 
     return output_files
 

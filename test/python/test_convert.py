@@ -11,6 +11,9 @@ import cantera as ct
 from cantera import ck2yaml, cti2yaml, ctml2yaml, yaml2ck, lxcat2yaml
 from .utilities import load_yaml
 
+# The UTF-8 bytes of some of these characters are undefined in Windows code page 1252
+NON_ASCII = "Müller – 反応, 25 °C"
+
 
 class Testck2yaml:
     @pytest.fixture(autouse=True)
@@ -591,14 +594,14 @@ class Testck2yaml:
 
     def test_reaction_comments1(self):
         output = self.convert('pdep-test.inp')
-        text = output.read_text()
+        text = output.read_text(encoding="utf-8")
         assert 'Generic mechanism header' in text
         assert 'Single PLOG reaction' in text
         assert 'Multiple PLOG expressions at the same pressure' in text
 
     def test_reaction_comments2(self):
         output = self.convert('explicit-third-bodies.inp', thermo='dummy-thermo.dat')
-        text = output.read_text()
+        text = output.read_text(encoding="utf-8")
         assert 'An end of line comment' in text
         assert 'A comment after the last reaction' in text
 
@@ -899,6 +902,16 @@ class Testck2yaml:
 
         captured = self._capsys.readouterr()
         assert "no more than 3 digits." in captured.out
+
+    def test_non_ascii_comments(self):
+        text = (self.test_data_path / "h2o2.inp").read_text(encoding="utf-8")
+        input_file = self.test_work_path / "non-ascii.inp"
+        input_file.write_text(f"! {NON_ASCII}\n{text}", encoding="utf-8")
+
+        output = self.convert(input_file)
+
+        assert NON_ASCII in load_yaml(output)["description"]
+
 
 
 class Testyaml2ck:
@@ -1206,6 +1219,19 @@ class Testyaml2ck:
         ck_phase = ct.Solution(yaml_file)
         assert ck_phase.species("H2").input_data["thermo"]["note"] == "Line 1\nLine 2"
 
+    def test_non_ascii_note(self, cantera_data_path):
+        text = (cantera_data_path / "h2o2.yaml").read_text(encoding="utf-8")
+        assert "\n- name: H2\n" in text
+        input_file = self.test_work_path / "non-ascii.yaml"
+        input_file.write_text(
+            text.replace("\n- name: H2\n", f"\n- name: H2\n  note: {NON_ASCII}\n"),
+            encoding="utf-8")
+
+        mechanism, _, _ = self._convert_to_ck(input_file)
+
+        assert NON_ASCII in mechanism.read_text(encoding="utf-8")
+
+
 
 class Testcti2yaml:
 
@@ -1428,6 +1454,17 @@ class Testcti2yaml:
         assert ctiGas.input_header["description"].startswith("Input file to test")
         self.checkThermo(ctiGas, yamlGas, [300, 500])
         self.checkKinetics(ctiGas, yamlGas, [300, 1001, 2500], [1e5, 10e5])
+
+    def test_non_ascii_description(self):
+        text = (self.test_data_path / "ch4_ion.cti").read_text(encoding="utf-8")
+        input_file = self.test_work_path / "non-ascii.cti"
+        input_file.write_text(f"# {NON_ASCII}\n\n{text}", encoding="utf-8")
+
+        self.convert("non-ascii", self.test_work_path, encoding="utf-8")
+
+        output = load_yaml(self.test_work_path / "non-ascii-from-cti.yaml")
+        assert NON_ASCII in output["description"]
+
 
 
 class Testctml2yaml:
@@ -1799,6 +1836,25 @@ class Testctml2yaml:
             self.convert("duplicate-speciesData-ids")
         with pytest.warns(UserWarning, match="Duplicate 'reactionData' id"):
             self.convert("duplicate-reactionData-ids")
+
+    @pytest.mark.parametrize("encoding,note", [
+        ("utf-8", NON_ASCII), ("iso-8859-1", "Müller")], ids=["utf-8", "iso-8859-1"])
+    def test_non_ascii_note(self, encoding, note):
+        text = (self.test_data_path / "ch4_ion.xml").read_text(encoding="utf-8")
+        text = text[text.index("<ctml>"):].replace("<note>", f"<note>{note} ", 1)
+        text = f'<?xml version="1.0" encoding="{encoding}"?>\n{text}'
+        assert note in text
+        input_file = self.test_work_path / "non-ascii.xml"
+        input_file.write_text(text, encoding=encoding)
+        output = self.test_work_path / "non-ascii-from-xml.yaml"
+
+        self.convert("non-ascii", self.test_work_path)
+        assert note in output.read_text(encoding="utf-8")
+
+        # The declaration does not apply to input which is already decoded
+        ctml2yaml.convert(text=text, outfile=output)
+        assert note in output.read_text(encoding="utf-8")
+
 
 class Testlxcat2yaml:
 
@@ -2371,3 +2427,20 @@ species:
         with pytest.raises(lxcat2yaml.IncorrectXMLNode, match="finite"):
             lxcat2yaml.convert(inpfile=infile, insert=False,
                                outfile=self.test_work_path / "nonfinite.yaml")
+
+    @pytest.mark.parametrize("encoding,product", [
+        ("utf-8", NON_ASCII), ("iso-8859-1", "Müller")], ids=["utf-8", "iso-8859-1"])
+    def test_non_ascii_input(self, encoding, product):
+        input_file = self.test_data_path / "lxcat-test-convert.xml"
+        text = input_file.read_text(encoding="utf-8")
+        assert "Total Ionization" in text
+        text = text.replace("Total Ionization", product)
+        input_file = self.test_work_path / "non-ascii.xml"
+        input_file.write_text(f'<?xml version="1.0" encoding="{encoding}"?>\n{text}',
+                              encoding=encoding)
+
+        output = self.convert(input_file, database="test", insert=False,
+                              output="non-ascii-lxcat.yaml")
+
+        collisions = load_yaml(output)["electron-collisions"]
+        assert f"O2({product})+" in {item["product"] for item in collisions}

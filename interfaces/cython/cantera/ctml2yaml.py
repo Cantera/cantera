@@ -2682,13 +2682,16 @@ def convert(
         raise ValueError("Only one of 'inpfile' or 'text' should be specified.")
     elif inpfile is not None:
         inpfile = Path(inpfile)
-        ctml_text = inpfile.read_text().lstrip()
+        # The parser uses the encoding from the XML declaration
+        ctml_data = inpfile.read_bytes().lstrip()
+        parser: etree.XMLParser | None = None
         if outfile is None:
             outfile = inpfile.with_suffix(".yaml")
     elif text is not None:
         if outfile is None:
             raise ValueError("If 'text' is passed, 'outfile' must also be passed.")
-        ctml_text = text.lstrip()
+        ctml_data = text.lstrip().encode("utf-8")
+        parser = etree.XMLParser(encoding="utf-8")
     else:
         raise ValueError("One of 'inpfile' or 'text' must be specified")
 
@@ -2703,8 +2706,8 @@ def convert(
     # characters in XML: " (&quot;), ' (&apos;), & (&amp;), < (&lt;), and >
     # (&gt;). This code only replaces & not followed by one of the escaped
     # character codes.
-    ctml_text = re.sub("&(?!amp;|quot;|apos;|lt;|gt;)", "&amp;", ctml_text)
-    ctml_tree = etree.fromstring(ctml_text)
+    ctml_data = re.sub(b"&(?!amp;|quot;|apos;|lt;|gt;)", b"&amp;", ctml_data)
+    ctml_tree = etree.fromstring(ctml_data, parser)
 
     species_data: dict[str, list[Species]] = create_species_from_data_node(ctml_tree)
     reaction_data: dict[str, list[Reaction]] = create_reactions_from_data_node(
@@ -2751,7 +2754,7 @@ def convert(
     )
     if inpfile is not None:
         metadata["input-files"] = FlowList([str(inpfile)])
-    with Path(outfile).open("w") as output_file:
+    with Path(outfile).open("w", encoding="utf-8") as output_file:
         emitter.dump(metadata, output_file)
         emitter.dump(output_phases, output_file)
         if output_species:
