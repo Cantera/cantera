@@ -1294,6 +1294,42 @@ def get_command_output(cmd: str, *args: str, ignore_errors=False):
     return data.stdout.strip()
 
 
+def configure_macos_target(env: SCEnvironment) -> None:
+    """Select a deployment target without overriding an explicit user request."""
+    minimum = parse_version("11.0")
+    key = "MACOSX_DEPLOYMENT_TARGET"
+    requested = os.environ.get(key)
+    if requested and parse_version(requested) < minimum:
+        config_error(f"{key}={requested} is unsupported. Cantera requires macOS "
+                     f"{minimum} or newer.")
+
+    target = minimum
+    if env["python_package"] == "y":
+        # Query the interpreter's build setting independently of the user's target.
+        platform = get_command_output(
+            env["python_cmd"], "-c",
+            "import sysconfig; print(sysconfig.get_platform())"
+        )
+        target = max(minimum, parse_version(platform.split("-")[1]))
+        if requested and parse_version(requested) < target:
+            logger.warning(f"{key}={requested} is lower than Python's target "
+                           f"({target}). The Python shim links to libpython "
+                           "and may require a newer macOS version.")
+    elif not requested:
+        # Leave the compiler default alone for C++-only builds.
+        return
+
+    env["ENV"][key] = requested or str(target)
+    logger.info(f"{key} = {env['ENV'][key]}")
+
+
+def macos_wheel_platform(platform: str, target: str) -> str:
+    """Match wheel's major-only macOS tags for deployment targets >= 11."""
+    prefix, version, arch = platform.split("-")
+    major = max(parse_version(version).major, parse_version(target).major)
+    return f"{prefix}_{major}_0_{arch}"
+
+
 _python_info = None
 def setup_python_env(env):
     """Set up an environment for compiling Python extension modules"""
@@ -1326,7 +1362,10 @@ def setup_python_env(env):
     py_version_short = parse_version(info["py_version_short"])
     py_version_full = parse_version(info["py_version"])
     py_version_nodot = info["py_version_nodot"]
-    plat = info['plat'].replace('-', '_').replace('.', '_')
+    if env["OS"] == "Darwin":
+        plat = macos_wheel_platform(info["plat"], env["ENV"]["MACOSX_DEPLOYMENT_TARGET"])
+    else:
+        plat = info['plat'].replace('-', '_').replace('.', '_')
     numpy_include = info["numpy_include"]
     env.Prepend(CPPPATH=Dir('#include'))
     if env["system_sundials"] == "n":

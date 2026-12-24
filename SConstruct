@@ -89,7 +89,8 @@ from buildutils import (Option, PathOption, BoolOption, EnumOption, Configuratio
                         add_RegressionTest, get_command_output, listify, which,
                         ConfigBuilder, multi_glob, quoted, add_system_include,
                         checkout_submodule, check_for_python, check_sundials,
-                        config_error, run_preprocessor, make_relative_path_absolute)
+                        configure_macos_target, config_error, run_preprocessor,
+                        make_relative_path_absolute)
 
 # ensure that Python and SCons versions are sufficient for the build process
 EnsurePythonVersion(3, 12)
@@ -1726,25 +1727,10 @@ if env['python_package'] != 'n':
     python_config = check_for_python(env, COMMAND_LINE_TARGETS)
     env["python_package"] = python_config["python_package"]
 
-if env["python_package"] == "y" and env["OS"] == "Darwin":
-    # We need to know the macOS deployment target in advance to be able to determine
-    # the name of the wheel file for the Python module. If this is not specified by the
-    # MACOSX_DEPLOYMENT_TARGET environment variable, get the value from the Python
-    # installation and use that.
-    mac_target = env["ENV"].get("MACOSX_DEPLOYMENT_TARGET", None)
-    if not mac_target:
-        info = get_command_output(
-            env["python_cmd"],
-            "-c",
-            "import sysconfig; print(sysconfig.get_platform())"
-        )
-        mac_target = info.split("-")[1]
-        if parse_version(mac_target) < parse_version('10.15'):
-            # macOS 10.15 is the minimum version with C++17 support
-            mac_target = '10.15'
-
-    env["ENV"]["MACOSX_DEPLOYMENT_TARGET"] = mac_target
-    logger.info(f"MACOSX_DEPLOYMENT_TARGET = {mac_target}")
+if env["OS"] == "Darwin":
+    # Keep the compiler and wheel deployment targets consistent. See the macOS
+    # requirements in doc/sphinx/develop/compiling/compilation-reqs.md.
+    configure_macos_target(env)
 
 
 # **********************************************

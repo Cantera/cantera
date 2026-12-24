@@ -471,7 +471,10 @@ Next: Download the Source Code
 (sec-mac-os-reqs)=
 ### macOS Requirements
 
-- macOS 10.15 (Catalina) is required; Homebrew requires 11.0 or newer.
+- macOS 11.0 (Big Sur) or newer is required.
+
+  Apple's C++ standard library provides C++20 features such as `std::latch`
+  starting with macOS 11.
 
 - To build any of the Cantera interfaces, you will need to install
 
@@ -543,6 +546,49 @@ Next: Download the Source Code
   compiler (Xcode), so when compiling Cantera, you will need to provide the command line
   options `extra_inc_dirs=$(brew --prefix)/include` and
   `extra_lib_dirs=$(brew --prefix)/lib`.
+
+### macOS Deployment Targets
+
+The deployment target is the oldest macOS version a binary is intended to run
+on. You can build on a newer Mac using a newer SDK. The SDK supplies the headers
+and libraries used at build time, while the deployment target determines which
+APIs the compiler allows you to use unconditionally.
+
+Set `MACOSX_DEPLOYMENT_TARGET` in the environment to choose a target explicitly.
+SCons rejects values below 11.0. With no override, a Python-enabled build uses
+the higher of 11.0 and Python's deployment target. A C++-only build uses the
+compiler default.
+
+The core Cantera library does not link directly to Python. When Python imports
+Cantera, the extension modules resolve Python symbols from the running interpreter.
+In the other direction, a C++ application that loads Python extensions uses a
+separate library (`libcantera_python*.dylib`) linked to `libpython`. SCons warns
+if you request a target below Python's because this library may require a newer
+system than the core does.
+
+These examples assume the other dependencies support macOS 11.
+
+| Requested target | Python target | Cantera core | Core with Python extensions |
+| --- | --- | --- | --- |
+| Unset | 10.15 | 11.0 | 11.0 |
+| Unset | 13.0 | 13.0 | 13.0 |
+| 11.0 | 13.0 | 11.0 | 13.0 |
+| 13.0 | 11.0 | 13.0 | 13.0 |
+
+SCons predicts the wheel filename using the higher of the Python and Cantera
+targets. For macOS 11 and later, wheel tags use the major version with a zero
+minor version, for example `macosx_13_0_universal2`. The PyPI build also targets
+macOS 11 when compiling native dependencies.
+
+Check Python's build setting and the `minos` fields of the compiled libraries
+from the repository root after an SCons build.
+
+```bash
+python3 -c "import sysconfig; print(sysconfig.get_config_var('MACOSX_DEPLOYMENT_TARGET'))"
+for lib in build/lib/libcantera*.dylib; do
+    xcrun vtool -show-build "$lib"
+done
+```
 
 ```{button-ref} source-code
 :color: primary
