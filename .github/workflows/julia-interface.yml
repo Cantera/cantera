@@ -2,7 +2,9 @@
 #
 # Builds libcantera *from this checkout* (so the generated CLib matches the
 # bindings, including functions this branch adds/renames), then runs the Julia
-# test suite against the freshly built library on Linux.
+# test suite against the freshly built library on Linux, macOS and Windows (MSVC).
+# The Linux job also runs the Aqua.jl quality checks, and tests the upcoming Julia
+# release (`pre`) without failing the workflow, to catch breakage early.
 name: Julia interface
 
 on:
@@ -27,13 +29,15 @@ jobs:
   test:
     name: Julia ${{ matrix.julia-version }} on ubuntu-latest
     runs-on: ubuntu-latest
+    # Prereleases may break things that are not ours to fix: report, don't fail.
+    continue-on-error: ${{ matrix.julia-version == 'pre' }}
     defaults:
       run:
         shell: bash -el {0}
     strategy:
       fail-fast: false
       matrix:
-        julia-version: ['lts', '1']
+        julia-version: ['lts', '1', 'pre']
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,4 +90,116 @@ jobs:
           CANTERA_DATA: ${{ github.workspace }}/data
         run: |
           julia --project=interfaces/julia -e 'using Pkg; Pkg.instantiate()'
+          julia --project=interfaces/julia interfaces/julia/test/runtests.jl
+
+      - name: Run Aqua.jl quality checks
+        if: matrix.julia-version == '1'
+        env:
+          CANTERA_LIBRARY_PATH: ${{ github.workspace }}/build/lib
+          CANTERA_DATA: ${{ github.workspace }}/data
+        # In a separate environment, so that Aqua is not a dependency of Cantera.jl
+        run: |
+          julia --project=@aqua -e '
+            using Pkg
+            Pkg.develop(path="interfaces/julia")
+            Pkg.add("Aqua")
+            using Aqua, Cantera
+            Aqua.test_all(Cantera)'
+
+  test-macos:
+    name: Julia ${{ matrix.julia-version }} on macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        julia-version: ['1']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      # Same approach as the macOS jobs of main.yml: Homebrew for Boost and
+      # Doxygen, the other C++ dependencies from Cantera's submodules.
+      - name: Install Cantera build dependencies
+        run: |
+          brew install --display-times boost doxygen
+          python -m pip install scons packaging ruamel.yaml Jinja2
+
+      - name: Build libcantera (shared)
+        run: scons build -j3 env_vars=all system_fmt=n debug=n python_package=n
+          f90_interface=n googletest=none boost_inc_dir=$(brew --prefix)/include
+
+      - name: Set up Julia
+        uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
+        with:
+          version: ${{ matrix.julia-version }}
+
+      - name: Run tests
+        env:
+          CANTERA_LIBRARY_PATH: ${{ github.workspace }}/build/lib
+          CANTERA_DATA: ${{ github.workspace }}/data
+        run: |
+          julia --project=interfaces/julia -e 'using Pkg; Pkg.instantiate()'
+          julia --project=interfaces/julia interfaces/julia/test/runtests.jl
+
+  test-windows:
+    name: Julia ${{ matrix.julia-version }} on windows-2022 (MSVC)
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash -el {0}
+    strategy:
+      fail-fast: false
+      matrix:
+        julia-version: ['lts', '1']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up build dependencies (conda)
+        uses: conda-incubator/setup-miniconda@be893c923ea9cf1cf7cd510fbdde27c7e18cbdcb # v4.1.0
+        with:
+          miniforge-version: latest
+          activate-environment: build
+          python-version: '3.12'
+          channels: conda-forge
+
+      - name: Install Cantera build dependencies
+        run: |
+          conda install -y scons ruamel.yaml jinja2 doxygen boost-cpp eigen \
+            yaml-cpp highfive "fmt=12.0" openblas
+
+      - name: Build libcantera (shared)
+        # Run from PowerShell rather than Git Bash, whose `link` would shadow the
+        # MSVC linker.
+        shell: pwsh
+        run: |
+          scons build -j4 toolchain=msvc debug=n f90_interface=n python_package=n `
+            system_eigen=y system_yamlcpp=y system_highfive=y `
+            blas_lapack_libs=openblas
+
+      - name: Set up Julia
+        uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
+        with:
+          version: ${{ matrix.julia-version }}
+
+      - name: Run tests
+        # CANTERA_LIBRARY_PATH is deliberately left unset, so that the tests also
+        # cover finding `cantera_shared.dll` in the build tree (gh-2192).
+        env:
+          CANTERA_DATA: ${{ github.workspace }}\data
+        run: |
+          julia --project=interfaces/julia -e 'using Pkg; Pkg.instantiate()'
+          julia --project=interfaces/julia -e \
+            'using Cantera; println("Loaded ", Cantera.LibCantera.libcantera)'
           julia --project=interfaces/julia interfaces/julia/test/runtests.jl
