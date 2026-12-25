@@ -95,4 +95,5 @@ update, please report on Cantera's
 - **Colin Willits** [@cwillits123](https://github.com/cwillits123) - University of Massachusetts, Amherst
 - **Shumeng Xie** [@yeanment](https://github.com/yeanment) - National University of Singapore
 - **Chao Xu** [@12Chao](https://github.com/12Chao) - Northeastern University
+- **Charles XU** [@CharlesXmf](https://github.com/CharlesXmf)
 - **Thorsten Zirwes** [@g3bk47](https://github.com/g3bk47) - University of Stuttgart
