@@ -228,6 +228,7 @@ def addPythonTest(testname, subset):
 
 # Instantiate tests
 addTestProgram("clib", "clib")
+addTestProgram("concurrency", "concurrency", timeout=60)
 addTestProgram('equil', 'equil')
 addTestProgram('general', 'general')
 addTestProgram('kinetics', 'kinetics')
