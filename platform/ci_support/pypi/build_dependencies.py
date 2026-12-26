@@ -452,6 +452,8 @@ def environment_settings(dependencies: list[Dependency], system: str) -> dict[st
         library_path = ":".join(
             f"{paths[name]}/lib" for name in ("hdf5", "sundials", "yaml-cpp", "fmt")
         )
+        # Keep native dependencies compatible with the SCons minimum documented
+        # in doc/sphinx/develop/compiling/compilation-reqs.md.
         settings.update(
             MACOSX_DEPLOYMENT_TARGET="11.0", REPAIR_LIBRARY_PATH=library_path
         )

@@ -208,6 +208,7 @@ bool usesHDF5()
 #endif
 }
 
+std::mutex FactoryBase::s_registryMutex;
 vector<FactoryBase*> FactoryBase::s_vFactoryRegistry;
 
 string demangle(const std::type_info& type)

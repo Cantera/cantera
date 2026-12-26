@@ -1,5 +1,29 @@
 # Writing Tests
 
+## Concurrency tests
+
+Add a regression test when fixing a race or deadlock. Also add one when a change
+introduces shared state that independent callers can reach, such as a cache or
+a lazily initialized registry. Identify which operations need to overlap and
+what must still be true when they finish.
+
+- Give each worker its own Cantera objects. Keep unrelated setup serial so the
+  test exercises only the shared state of interest.
+- For first-use bugs, run in a fresh process. Even computing a serial reference
+  can initialize the state under test, so compute it afterward.
+- Use `runConcurrent` from `test/concurrency/concurrency.h` to start C++ workers
+  together without sleeps. It joins the workers and reports their exceptions.
+  Call `appdelete()` only after all workers have finished.
+- Compare results with a serial run or check an observable property of the
+  final state. Run C++ regressions under ThreadSanitizer when possible, since
+  a data race can leave the results unchanged.
+- For free-threaded Python tests, check that `sys._is_gil_enabled()` returns
+  `False` after importing all dependencies.
+
+Run the C++ suite with `scons test-concurrency`. If a test needs a fresh
+process, give it a separate executable and set a timeout in `test/SConscript`
+so a deadlock fails the test.
+
 ## Python Tests
 
 - To allow use of deprecated methods in Python tests, use the decorator:
