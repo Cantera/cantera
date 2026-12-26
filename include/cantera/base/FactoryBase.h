@@ -30,22 +30,26 @@ public:
     virtual ~FactoryBase() {
     }
 
-    //! static function that deletes all factories in the internal registry
-    //! maintained in a static variable
+    //! Delete all registered factories after all threads have stopped using them.
     static void deleteFactories() {
-        for (const auto& f : s_vFactoryRegistry) {
+        vector<FactoryBase*> factories;
+        {
+            // Constructors take the singleton lock before the registry lock.
+            // This block releases the registry lock before deleteFactory()
+            // takes the singleton lock, avoiding the reverse lock order.
+            std::lock_guard lock(s_registryMutex);
+            factories.swap(s_vFactoryRegistry);
+        }
+        for (auto* f : factories) {
             f->deleteFactory();
         }
-        s_vFactoryRegistry.clear();
     }
 
 protected:
 
-    //! Constructor.
-    /*!
-     * Adds the current object to the current static list
-     */
+    //! Register this factory under the lock shared by all factory types.
     FactoryBase() {
+        std::lock_guard lock(s_registryMutex);
         s_vFactoryRegistry.push_back(this);
     }
 
@@ -56,7 +60,7 @@ protected:
     virtual void deleteFactory() = 0;
 
 private:
-    //! statically held list of Factories.
+    static std::mutex s_registryMutex;
     static vector<FactoryBase*> s_vFactoryRegistry;
 };
 
