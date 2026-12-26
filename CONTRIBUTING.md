@@ -39,6 +39,38 @@ provide a starting point for contributing code to Cantera.
   [The (written) unwritten guide to pull requests](https://www.atlassian.com/blog/git/written-unwritten-guide-pull-requests) provides some good suggestions on how to
   prepare your contribution in a way that makes it efficient to review.
 
+## Reviewing changes for thread safety
+
+Design changes so that C++ and free-threaded Python callers can use independent
+Cantera objects on different threads in one process. Sharing one `Solution`
+across threads is unsupported, even for reads. Independent objects can still
+interact through factories, warnings, cached inputs and external libraries. See the
+[user guide](https://cantera.org/dev/userguide/free-threading.html) for current limits.
+
+When writing or reviewing a change, trace what two independent callers can reach.
+
+* Look for mutable globals such as warning flags or registries. Protect readers
+  as well as writers. For lazy initialization, publish a complete mapping before
+  another thread can look up a class.
+* Check what a copy shares. For example, two YAML maps can share metadata that
+  error formatting updates. Coordinate cache lookup with insertion and eviction.
+  Look for hidden writes in `const` methods, such as converting a stored value in
+  place, and check how long returned references stay valid.
+* Trace lock ordering through construction and teardown. A factory constructor
+  might acquire a registry lock while holding its own lock. Avoid taking those
+  locks in reverse order during cleanup. Release internal locks before invoking
+  loggers or Python callbacks that can reenter Cantera.
+* Verify assumptions about third-party libraries for the builds we support.
+  For example, separate files can still share HDF5 library state, and a file
+  handle may close after a destructor's local lock goes out of scope.
+
+Apply this guidance where feasible during the rollout. Avoid introducing new
+races and flag limitations from existing code or missing tools in your pull
+request. Reviewers should track these gaps without requiring unrelated fixes.
+Update this guidance and the user guide as fixes and tools become available.
+See [Concurrency tests](doc/sphinx/develop/writing-tests.md#concurrency-tests)
+for when to add a regression test and how to isolate it.
+
 ## Getting Credit for your Contributions
 
 * Configure Git with your name and e-mail address before making any commits

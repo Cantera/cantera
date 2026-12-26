@@ -46,6 +46,7 @@ conditions, or calculating the voltage of a Lithium-ion battery as it is dischar
 
 ## Advanced Resources
 
+- [](free-threading)
 - For intermediate and advanced users, the [](/reference/index) section is an
   easily-searchable repository that describes the scientific models implemented by
   Cantera and documents the classes and functions used to access these models.
@@ -79,4 +80,5 @@ heating-value
 /examples/python/kinetics/lithium_ion_battery
 
 extensible-reactor
+free-threading
 ```
