@@ -5,6 +5,10 @@
 
 # Python Module Documentation
 
+If you use a free-threaded build of CPython, see
+[Using Cantera with free-threaded Python](/userguide/free-threading) for current
+limitations and how to keep calculations independent.
+
 ## [Objects Representing Phases](./importing)
 
 The most frequently used class in Cantera is the {py:class}`Solution`. It can represent
