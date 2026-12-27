@@ -191,11 +191,18 @@ def _process_threshold(process: etree.Element) -> float | None:
     return None
 
 
+def _read_text(path: str | Path) -> str:
+    """Read a UTF-8 file. If it is not valid UTF-8, use the locale encoding."""
+    try:
+        return Path(path).read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        return Path(path).read_text(encoding="locale")
+
+
 def _load_product_mapping(mappingfile: str | Path | None) -> dict[str, dict[str, str]]:
     if mappingfile is None:
         return {"products": {}}
-    text = Path(mappingfile).read_text(encoding="utf-8")
-    data = yaml.YAML(typ="safe").load(text) or {}
+    data = yaml.YAML(typ="safe").load(_read_text(mappingfile)) or {}
     if not isinstance(data, dict):
         raise ValueError("The product mapping file must contain a YAML mapping.")
     if not isinstance(data.get("products", {}), dict):
@@ -309,7 +316,7 @@ def convert(
     """
     if inpfile is not None:
         inpfile = Path(inpfile)
-        lxcat_text = inpfile.read_bytes().lstrip()
+        lxcat_text = _read_text(inpfile).lstrip()
         if outfile is None:
             outfile = inpfile.with_suffix(".yaml")
     else:
@@ -358,16 +365,14 @@ def convert(
         # collision definitions. This preserves species from external YAML files.
         units = None
         assert mechfile is not None
-        with open(mechfile, "r", encoding="utf-8") as mech:
-            data = yaml.YAML(typ="rt").load(mech)
-            if "units" in data:
-                units = data["units"]
+        data = yaml.YAML(typ="rt").load(_read_text(mechfile))
+        if "units" in data:
+            units = data["units"]
         assert gas is not None
         gas.write_yaml(outfile, units=units)
 
         formatter = yaml.YAML(typ="rt")
-        with Path(outfile).open("r", encoding="utf-8") as input_file:
-            output_data = formatter.load(input_file)
+        output_data = formatter.load(_read_text(outfile))
         output_data.setdefault("electron-collisions", CommentedSeq()).extend(
             item.as_mapping() for item in process_list)
 

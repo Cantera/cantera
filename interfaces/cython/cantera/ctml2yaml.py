@@ -2682,16 +2682,17 @@ def convert(
         raise ValueError("Only one of 'inpfile' or 'text' should be specified.")
     elif inpfile is not None:
         inpfile = Path(inpfile)
-        # The parser uses the encoding from the XML declaration
-        ctml_data = inpfile.read_bytes().lstrip()
-        parser: etree.XMLParser | None = None
+        try:
+            ctml_text = inpfile.read_text(encoding="utf-8-sig").lstrip()
+        except UnicodeDecodeError:
+            # ctml_writer used the locale encoding
+            ctml_text = inpfile.read_text(encoding="locale").lstrip()
         if outfile is None:
             outfile = inpfile.with_suffix(".yaml")
     elif text is not None:
         if outfile is None:
             raise ValueError("If 'text' is passed, 'outfile' must also be passed.")
-        ctml_data = text.lstrip().encode("utf-8")
-        parser = etree.XMLParser(encoding="utf-8")
+        ctml_text = text.lstrip()
     else:
         raise ValueError("One of 'inpfile' or 'text' must be specified")
 
@@ -2706,8 +2707,8 @@ def convert(
     # characters in XML: " (&quot;), ' (&apos;), & (&amp;), < (&lt;), and >
     # (&gt;). This code only replaces & not followed by one of the escaped
     # character codes.
-    ctml_data = re.sub(b"&(?!amp;|quot;|apos;|lt;|gt;)", b"&amp;", ctml_data)
-    ctml_tree = etree.fromstring(ctml_data, parser)
+    ctml_text = re.sub("&(?!amp;|quot;|apos;|lt;|gt;)", "&amp;", ctml_text)
+    ctml_tree = etree.fromstring(ctml_text)
 
     species_data: dict[str, list[Species]] = create_species_from_data_node(ctml_tree)
     reaction_data: dict[str, list[Reaction]] = create_reactions_from_data_node(

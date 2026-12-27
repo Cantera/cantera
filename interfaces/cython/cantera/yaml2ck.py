@@ -289,7 +289,7 @@ def build_thermodynamics_text(
             max_temp = spec.thermo.max_temp
 
         note = str(input_data['thermo'].get('note', ''))
-        if len(note) <= 6:
+        if len(note) <= 6 and note.isascii():
             comment = ""
             fmt_data["note"] = note
         else:

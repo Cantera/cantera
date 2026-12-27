@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import itertools
+import locale
 from pathlib import Path
 import pytest
 from pytest import approx
@@ -13,6 +14,16 @@ from .utilities import load_yaml
 
 # The UTF-8 bytes of some of these characters are undefined in Windows code page 1252
 NON_ASCII = "Müller – 反応, 25 °C"
+
+# Legacy input files use the locale encoding, for example the Windows code page. A few
+# code pages do not have the degree sign.
+LOCALE = locale.getencoding()
+LOCALE_TEXT = "25 °C".encode(LOCALE, errors="ignore").decode(LOCALE)
+
+# Notepad can add a byte order mark to UTF-8 files
+non_ascii_input = pytest.mark.parametrize("encoding,text", [
+    ("utf-8", NON_ASCII), ("utf-8-sig", NON_ASCII), (LOCALE, LOCALE_TEXT)],
+    ids=["utf-8", "utf-8-sig", "locale"])
 
 
 class Testck2yaml:
@@ -903,15 +914,34 @@ class Testck2yaml:
         captured = self._capsys.readouterr()
         assert "no more than 3 digits." in captured.out
 
-    def test_non_ascii_comments(self):
-        text = (self.test_data_path / "h2o2.inp").read_text(encoding="utf-8")
-        input_file = self.test_work_path / "non-ascii.inp"
-        input_file.write_text(f"! {NON_ASCII}\n{text}", encoding="utf-8")
+    @non_ascii_input
+    def test_non_ascii_comments(self, tmp_path, encoding, text):
+        mech = (self.test_data_path / "h2o2.inp").read_text(encoding="utf-8")
+        input_file = tmp_path / "non-ascii.inp"
+        input_file.write_text(f"! {text}\n{mech}", encoding=encoding)
+        # Add a comment to the first entry, which is for AR
+        tran = (self.test_data_path / "gri30_tran.dat").read_text(encoding="utf-8")
+        transport_file = tmp_path / "non-ascii-tran.dat"
+        transport_file.write_text(tran.replace("\n", f" ! {text}\n", 1), encoding=encoding)
 
-        output = self.convert(input_file)
+        output = self.convert(input_file, transport=transport_file,
+                              output=str(tmp_path / "non-ascii"))
 
-        assert NON_ASCII in load_yaml(output)["description"]
+        data = load_yaml(output)
+        assert text in data["description"]
+        species = {item["name"]: item for item in data["species"]}
+        assert text in species["AR"]["transport"]["note"]
 
+    def test_undecodable_bytes(self, tmp_path):
+        # All of these bytes are invalid in UTF-8, and the last one in most code pages
+        mech = (self.test_data_path / "h2o2.inp").read_bytes()
+        input_file = tmp_path / "undecodable.inp"
+        input_file.write_bytes(b"! start \xb0\xa1 \x81 end\n" + mech)
+
+        output = self.convert(input_file, output=str(tmp_path / "undecodable"))
+
+        words = load_yaml(output)["description"].split()
+        assert words[0] == "start" and words[-1] == "end"
 
 
 class Testyaml2ck:
@@ -1219,18 +1249,30 @@ class Testyaml2ck:
         ck_phase = ct.Solution(yaml_file)
         assert ck_phase.species("H2").input_data["thermo"]["note"] == "Line 1\nLine 2"
 
-    def test_non_ascii_note(self, cantera_data_path):
-        text = (cantera_data_path / "h2o2.yaml").read_text(encoding="utf-8")
-        assert "\n- name: H2\n" in text
-        input_file = self.test_work_path / "non-ascii.yaml"
+    def test_non_ascii_description(self, tmp_path, cantera_data_path):
+        mech = (cantera_data_path / "h2o2.yaml").read_text(encoding="utf-8")
+        input_file = tmp_path / "non-ascii.yaml"
         input_file.write_text(
-            text.replace("\n- name: H2\n", f"\n- name: H2\n  note: {NON_ASCII}\n"),
+            mech.replace("description: |-\n", f"description: |-\n  {NON_ASCII}\n", 1),
             encoding="utf-8")
 
-        mechanism, _, _ = self._convert_to_ck(input_file)
+        # The description is part of all three output files
+        output = tuple(tmp_path / f"non-ascii.{ext}" for ext in ("ck", "thermo", "tran"))
+        for output_file in self._convert_to_ck(input_file, output=output):
+            assert NON_ASCII in output_file.read_text(encoding="utf-8")
 
-        assert NON_ASCII in mechanism.read_text(encoding="utf-8")
+    def test_short_non_ascii_note(self, tmp_path, cantera_data_path):
+        mech = (cantera_data_path / "h2o2.yaml").read_text(encoding="utf-8")
+        input_file = tmp_path / "short-note.yaml"
+        input_file.write_text(mech.replace("note: TPIS78", "note: Müller", 1),
+                              encoding="utf-8")
 
+        output, *_ = self._convert_to_ck(input_file, output=(tmp_path / "note.ck", None, None))
+
+        # The columns of a thermo entry are counted in bytes
+        lines = output.read_bytes().splitlines()
+        note = lines.index("!Müller".encode("utf-8"))
+        assert [line[79:] for line in lines[note + 1:note + 5]] == [b"1", b"2", b"3", b"4"]
 
 
 class Testcti2yaml:
@@ -1455,16 +1497,15 @@ class Testcti2yaml:
         self.checkThermo(ctiGas, yamlGas, [300, 500])
         self.checkKinetics(ctiGas, yamlGas, [300, 1001, 2500], [1e5, 10e5])
 
-    def test_non_ascii_description(self):
+    def test_non_ascii_description(self, tmp_path):
         text = (self.test_data_path / "ch4_ion.cti").read_text(encoding="utf-8")
-        input_file = self.test_work_path / "non-ascii.cti"
+        input_file = tmp_path / "non-ascii.cti"
         input_file.write_text(f"# {NON_ASCII}\n\n{text}", encoding="utf-8")
 
-        self.convert("non-ascii", self.test_work_path, encoding="utf-8")
+        output = tmp_path / "non-ascii.yaml"
+        cti2yaml.convert(input_file, output, encoding="utf-8")
 
-        output = load_yaml(self.test_work_path / "non-ascii-from-cti.yaml")
-        assert NON_ASCII in output["description"]
-
+        assert NON_ASCII in load_yaml(output)["description"]
 
 
 class Testctml2yaml:
@@ -1837,23 +1878,20 @@ class Testctml2yaml:
         with pytest.warns(UserWarning, match="Duplicate 'reactionData' id"):
             self.convert("duplicate-reactionData-ids")
 
-    @pytest.mark.parametrize("encoding,note", [
-        ("utf-8", NON_ASCII), ("iso-8859-1", "Müller")], ids=["utf-8", "iso-8859-1"])
-    def test_non_ascii_note(self, encoding, note):
-        text = (self.test_data_path / "ch4_ion.xml").read_text(encoding="utf-8")
-        text = text[text.index("<ctml>"):].replace("<note>", f"<note>{note} ", 1)
-        text = f'<?xml version="1.0" encoding="{encoding}"?>\n{text}'
-        assert note in text
-        input_file = self.test_work_path / "non-ascii.xml"
-        input_file.write_text(text, encoding=encoding)
-        output = self.test_work_path / "non-ascii-from-xml.yaml"
+    @non_ascii_input
+    def test_non_ascii_note(self, tmp_path, encoding, text):
+        ctml = (self.test_data_path / "ch4_ion.xml").read_text(encoding="utf-8")
+        ctml = ctml.replace("<note>", f"<note>{text} ", 1)
+        # The declaration is ignored, since the parser does not support all encodings
+        ctml = ctml.replace("?>", ' encoding="Shift_JIS"?>', 1)
+        input_file = tmp_path / "non-ascii.xml"
+        input_file.write_text(ctml, encoding=encoding)
 
-        self.convert("non-ascii", self.test_work_path)
-        assert note in output.read_text(encoding="utf-8")
+        ctml2yaml.convert(input_file, tmp_path / "from-file.yaml")
+        ctml2yaml.convert(text=ctml, outfile=tmp_path / "from-text.yaml")
 
-        # The declaration does not apply to input which is already decoded
-        ctml2yaml.convert(text=text, outfile=output)
-        assert note in output.read_text(encoding="utf-8")
+        for output in ("from-file.yaml", "from-text.yaml"):
+            assert text in (tmp_path / output).read_text(encoding="utf-8")
 
 
 class Testlxcat2yaml:
@@ -2428,19 +2466,35 @@ species:
             lxcat2yaml.convert(inpfile=infile, insert=False,
                                outfile=self.test_work_path / "nonfinite.yaml")
 
-    @pytest.mark.parametrize("encoding,product", [
-        ("utf-8", NON_ASCII), ("iso-8859-1", "Müller")], ids=["utf-8", "iso-8859-1"])
-    def test_non_ascii_input(self, encoding, product):
-        input_file = self.test_data_path / "lxcat-test-convert.xml"
-        text = input_file.read_text(encoding="utf-8")
-        assert "Total Ionization" in text
-        text = text.replace("Total Ionization", product)
-        input_file = self.test_work_path / "non-ascii.xml"
-        input_file.write_text(f'<?xml version="1.0" encoding="{encoding}"?>\n{text}',
+    @non_ascii_input
+    def test_non_ascii_input(self, tmp_path, encoding, text):
+        lxcat = (self.test_data_path / "lxcat-test-convert.xml").read_text(encoding="utf-8")
+        lxcat = lxcat.replace("Total Ionization", text)
+        input_file = tmp_path / "non-ascii.xml"
+        # The declaration is ignored, since the parser does not support all encodings
+        input_file.write_text(f'<?xml version="1.0" encoding="Shift_JIS"?>\n{lxcat}',
                               encoding=encoding)
+        mech = (self.test_data_path / "lxcat-test-convert.yaml").read_text(encoding="utf-8")
+        mech_file = tmp_path / "non-ascii.yaml"
+        mech_file.write_text(
+            mech.replace("description: |-\n", f"description: |-\n  {text}\n", 1),
+            encoding=encoding)
 
-        output = self.convert(input_file, database="test", insert=False,
-                              output="non-ascii-lxcat.yaml")
+        mapping_file = tmp_path / "mapping.yaml"
+        mapping_file.write_text(f"products:\n  O2({text})+: O2(Total-Ionization)+\n",
+                                encoding=encoding)
 
-        collisions = load_yaml(output)["electron-collisions"]
-        assert f"O2({product})+" in {item["product"] for item in collisions}
+        for insert in (False, True):
+            output = self.convert(input_file, database="test", mechFile=mech_file,
+                                  phase="isotropic-electron-energy-plasma",
+                                  insert=insert, output=tmp_path / f"{insert}.yaml",
+                                  mappingFile=mapping_file)
+            data = load_yaml(output)
+            ionization = next(item for item in data["electron-collisions"]
+                              if item["kind"] == "ionization")
+            assert ionization["product"] == f"O2({text})+"
+            # The equation uses the product from the mapping file
+            assert ("equation" in ionization) == insert
+
+        if text == NON_ASCII:
+            assert text in data["description"]
