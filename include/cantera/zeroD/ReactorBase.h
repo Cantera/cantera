@@ -630,6 +630,17 @@ protected:
         return row >= m_offset && row < m_offset + m_nv;
     }
 
+    //! Check whether a sensitivity parameter of the given type has already been added
+    //! for the reaction or species with local index *index*.
+    bool hasSensitivityParameter(SensParameterType type, size_t index) const {
+        for (const auto& p : m_sensParams) {
+            if (p.type == type && p.local == index) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     //! Number of homogeneous species in the mixture
     size_t m_nsp = 0;
 

@@ -281,12 +281,10 @@ void Reactor::addSensitivityReaction(size_t rxn)
         throw CanteraError("Reactor::addSensitivityReaction",
                            "Reaction number out of range ({})", rxn);
     }
-    for (const auto& p : m_sensParams) {
-        if (p.type == SensParameterType::reaction && p.local == rxn) {
-            throw CanteraError("Reactor::addSensitivityReaction",
-                               "Sensitivity parameter already added for reaction {} ({}).",
-                               rxn, m_kin->reaction(rxn)->equation());
-        }
+    if (hasSensitivityParameter(SensParameterType::reaction, rxn)) {
+        throw CanteraError("Reactor::addSensitivityReaction",
+                           "Sensitivity parameter already added for reaction {} ({}).",
+                           rxn, m_kin->reaction(rxn)->equation());
     }
 
     size_t p = network().registerSensitivityParameter(
