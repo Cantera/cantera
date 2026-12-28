@@ -440,9 +440,10 @@ double HighPressureGasTransport::thermalConductivity()
     mw_m = pow(mw_m,-2.0)*f_m*pow(h_m,-8.0/3.0);
 
     // The two relations below are from Equation 7, ely-hanley1983 . This must
-    // be in units of g/cm^3 for use with the empirical correlation.
+    // be in units of g/cm^3 for use with the empirical correlation. The density is
+    // that of the reference fluid, so it uses the reference molecular weight.
     const double kg_m3_to_g_cm3 = 1e-3; // Conversion factor from kg/m^3 to g/cm^3
-    double rho_0 = m_thermo->density()*h_m*kg_m3_to_g_cm3;
+    double rho_0 = m_thermo->molarDensity()*m_ref_MW*h_m*kg_m3_to_g_cm3;
     double T_0 = m_temp/f_m;
 
     // Equation 18, ely-hanley1983
