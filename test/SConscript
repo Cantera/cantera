@@ -41,7 +41,7 @@ localenv.PrependENVPath('PYTHONPATH', Dir('#test/python').abspath)
 
 PASSED_FILES = {}
 
-def addTestProgram(subdir, progName, env_vars={}):
+def addTestProgram(subdir, progName, env_vars={}, timeout=None):
     """
     Compile a test program and create a targets for running
     and resetting the test.
@@ -62,7 +62,14 @@ def addTestProgram(subdir, progName, env_vars={}):
         cmd.extend(env['gtest_flags'].split())
         if env["fast_fail_tests"]:
             env["ENV"]["GTEST_BREAK_ON_FAILURE"] = "1"
-        code = subprocess.call(cmd, env=env['ENV'], cwd=workDir)
+        try:
+            code = subprocess.call(cmd, env=env['ENV'], cwd=workDir, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            logger.failed(f"Test {progName!r} timed out after {timeout} seconds")
+            test_results.failed[progName] = 1
+            if env["fast_fail_tests"]:
+                sys.exit(1)
+            return
 
         if code:
             logger.failed(f"Test {progName!r} exited with code {code}")
@@ -76,6 +83,9 @@ def addTestProgram(subdir, progName, env_vars={}):
         if os.path.exists(resultsFile):
             # Determine individual test status
             results = ElementTree.parse(resultsFile)
+            if code and results.find('.//failure') is None:
+                # A sanitizer can fail the process after GoogleTest writes its XML.
+                test_results.failed[progName] = 1
             for test in results.findall('.//testcase'):
                 testName = '{0}: {1}.{2}'.format(progName, test.get('classname'),
                                                  test.get('name'))
@@ -218,6 +228,7 @@ def addPythonTest(testname, subset):
 
 # Instantiate tests
 addTestProgram("clib", "clib")
+addTestProgram("concurrency", "concurrency", timeout=60)
 addTestProgram('equil', 'equil')
 addTestProgram('general', 'general')
 addTestProgram('kinetics', 'kinetics')
