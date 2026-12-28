@@ -3084,38 +3084,49 @@ class TestReactorSensitivities:
             assert np.linalg.norm(S[Ns:K2,1]) == approx(0.0, abs=1e-5)
             assert np.linalg.norm(S[K2+Ns:,0]) == approx(0.0, abs=1e-5)
 
-    def test_duplicate_sensitivity_reaction(self):
+    @pytest.fixture
+    def gas_reactor_net(self):
         gas = ct.Solution("h2o2.yaml", transport_model=None)
         gas.TPX = 1000.0, ct.one_atm, "H2:2, O2:1, AR:4"
         r = ct.IdealGasConstPressureReactor(gas, clone=True)
-        net = ct.ReactorNet([r])
+        return r, ct.ReactorNet([r])
 
+    def test_duplicate_sensitivity_reaction(self, gas_reactor_net):
+        r, net = gas_reactor_net
         r.add_sensitivity_reaction(2)
         with pytest.raises(ct.CanteraError, match="already added"):
             r.add_sensitivity_reaction(2)
         assert net.n_sensitivity_params == 1
 
-        # Species enthalpy sensitivity with the same numeric index must still work
-        r.add_sensitivity_species_enthalpy(2)
+    @pytest.mark.parametrize("enthalpy_first", [False, True])
+    def test_sensitivity_reaction_and_enthalpy_same_index(self, gas_reactor_net,
+                                                          enthalpy_first):
+        # A species enthalpy parameter must not block a reaction with the same index
+        r, net = gas_reactor_net
+        if enthalpy_first:
+            r.add_sensitivity_species_enthalpy(2)
+            r.add_sensitivity_reaction(2)
+        else:
+            r.add_sensitivity_reaction(2)
+            r.add_sensitivity_species_enthalpy(2)
         assert net.n_sensitivity_params == 2
 
-        # Registering species enthalpy first must not block reaction with the same index
-        r.add_sensitivity_species_enthalpy(3)
-        r.add_sensitivity_reaction(3)
-        with pytest.raises(ct.CanteraError, match="already added"):
-            r.add_sensitivity_reaction(3)
-        assert net.n_sensitivity_params == 4
-
+    def test_duplicate_sensitivity_reaction_surface(self):
         interface = ct.Interface("diamond.yaml", "diamond_100")
-        gas_surf = interface.adjacent["gas"]
-        r_surf = ct.IdealGasReactor(gas_surf, clone=True)
-        surf = ct.ReactorSurface(interface, r_surf)
-        net_surf = ct.ReactorNet([r_surf])
+        r = ct.IdealGasReactor(interface.adjacent["gas"], clone=True)
+        surf = ct.ReactorSurface(interface, r)
+        net = ct.ReactorNet([r])
 
         surf.add_sensitivity_reaction(2)
         with pytest.raises(ct.CanteraError, match="already added"):
             surf.add_sensitivity_reaction(2)
-        assert net_surf.n_sensitivity_params == 1
+        assert net.n_sensitivity_params == 1
+
+    def test_add_sensitivity_after_integration(self, gas_reactor_net):
+        r, net = gas_reactor_net
+        net.step()
+        with pytest.raises(ct.CanteraError, match="after the integrator has been"):
+            r.add_sensitivity_reaction(2)
 
     def _test_parameter_order1(self, reactorClass):
         # Single reactor, changing the order in which parameters are added
