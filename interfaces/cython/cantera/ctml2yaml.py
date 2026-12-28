@@ -641,9 +641,6 @@ class Phase:
         for node in phase_thermo:
             if node.tag == "site_density":
                 self.attribs["site-density"] = get_float_or_quantity(node)
-            elif node.tag == "density":
-                if self.attribs["thermo"] == "electron-cloud":
-                    self.attribs["density"] = get_float_or_quantity(node)
             elif node.tag == "tabulatedSpecies":
                 self.attribs["tabulated-species"] = node.get("name")
             elif node.tag == "tabulatedThermo":
