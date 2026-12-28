@@ -1585,12 +1585,24 @@ class Parser:
                            f"{self.current_range[0]+1}:\n{err}\n")
             raise
 
+    @staticmethod
+    def _read_lines(path):
+        """
+        Read the lines of a Chemkin-format file. If the file is not valid UTF-8, use the
+        locale encoding and ignore bytes which cannot be decoded.
+        """
+        try:
+            text = Path(path).read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError:
+            text = Path(path).read_text(encoding="locale", errors="ignore")
+        return text.splitlines()
+
     def load_chemkin_file(self, path, surface=False):
         """
         Load a Chemkin-format input file from ``path`` on disk.
         """
         lines = []
-        self.raw_lines = Path(path).read_text(errors='ignore').splitlines()
+        self.raw_lines = self._read_lines(path)
         for i, line in enumerate(self.raw_lines):
             if '!' in line:
                 line, comment = line.split('!', 1)
@@ -1986,7 +1998,7 @@ class Parser:
             reaction.index = index + 1
 
     def load_transport_file(self, path):
-        self.raw_lines = Path(path).read_text(errors='ignore').splitlines()
+        self.raw_lines = self._read_lines(path)
         lines = []
         for i, line in enumerate(self.raw_lines):
             if '!' in line:
@@ -2053,7 +2065,7 @@ class Parser:
         emitter.register_class(TransportData)
         emitter.register_class(Reaction)
 
-        with open(out_name, 'w') as dest:
+        with open(out_name, "w", encoding="utf-8") as dest:
             have_transport = True
             for s in self.species_list:
                 if not s.transport:

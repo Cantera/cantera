@@ -2682,7 +2682,11 @@ def convert(
         raise ValueError("Only one of 'inpfile' or 'text' should be specified.")
     elif inpfile is not None:
         inpfile = Path(inpfile)
-        ctml_text = inpfile.read_text().lstrip()
+        try:
+            ctml_text = inpfile.read_text(encoding="utf-8-sig").lstrip()
+        except UnicodeDecodeError:
+            # ctml_writer used the locale encoding
+            ctml_text = inpfile.read_text(encoding="locale").lstrip()
         if outfile is None:
             outfile = inpfile.with_suffix(".yaml")
     elif text is not None:
@@ -2751,7 +2755,7 @@ def convert(
     )
     if inpfile is not None:
         metadata["input-files"] = FlowList([str(inpfile)])
-    with Path(outfile).open("w") as output_file:
+    with Path(outfile).open("w", encoding="utf-8") as output_file:
         emitter.dump(metadata, output_file)
         emitter.dump(output_phases, output_file)
         if output_species:
