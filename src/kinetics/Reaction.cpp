@@ -77,7 +77,9 @@ Reaction::Reaction(const Composition& reactants_,
             }
             return total;
         };
-        if (common == 1 && (intSum(reactants) == 3 || intSum(products) == 3)) {
+        size_t nreac = intSum(reactants);
+        size_t nprod = intSum(products);
+        if (common == 1 && nreac > 0 && nprod > 0 && (nreac == 3 || nprod == 3)) {
             m_explicit_type = true;
         }
     }

@@ -2924,7 +2924,10 @@ class TestSpectatorSpecies:
         rxn_dict = to_plain(dict(rxn.input_data))
         is_sticking = "sticking-coefficient" in rxn_dict
         needs_h2 = ("D" in species) or ("X" in species)
-        gas_species = [s for s in species if s in ("A", "C", "D", "X")] if (interface and (is_sticking or needs_h2)) else []
+        if interface and (is_sticking or needs_h2):
+            gas_species = [s for s in species if s in ("A", "C", "D", "X")]
+        else:
+            gas_species = []
         surf_species = [s for s in species if s not in gas_species]
         spec_defs = [
             {
@@ -2975,7 +2978,11 @@ class TestSpectatorSpecies:
         (lambda: ct.BlowersMaselRate(1e13, 0, 1e4, 1e5), "Blowers-Masel", False),
         (lambda: ct.InterfaceArrheniusRate(1e13, 0, 0), "interface-Arrhenius", True),
         (lambda: ct.StickingArrheniusRate(0.1, 0, 0), "sticking-Arrhenius", True),
-        (lambda: ct.InterfaceBlowersMaselRate(1e13, 0, 1e4, 1e5), "interface-Blowers-Masel", True),
+        (
+            lambda: ct.InterfaceBlowersMaselRate(1e13, 0, 1e4, 1e5),
+            "interface-Blowers-Masel",
+            True,
+        ),
     ])
     @pytest.mark.parametrize("reactants, products", [
         ({"A": 1, "B": 1}, {"C": 1, "B": 1}),
@@ -3017,8 +3024,14 @@ class TestSpectatorSpecies:
     @pytest.mark.parametrize("rate_factory, expected_type", [
         (lambda: ct.InterfaceArrheniusRate(1e13, 0, 0), "interface-Arrhenius"),
         (lambda: ct.StickingArrheniusRate(0.1, 0, 0), "sticking-Arrhenius"),
-        (lambda: ct.InterfaceBlowersMaselRate(1e13, 0, 1e4, 1e5), "interface-Blowers-Masel"),
-        (lambda: ct.StickingBlowersMaselRate(0.1, 0, 1e4, 1e5), "sticking-Blowers-Masel"),
+        (
+            lambda: ct.InterfaceBlowersMaselRate(1e13, 0, 1e4, 1e5),
+            "interface-Blowers-Masel",
+        ),
+        (
+            lambda: ct.StickingBlowersMaselRate(0.1, 0, 1e4, 1e5),
+            "sticking-Blowers-Masel",
+        ),
     ])
     @pytest.mark.parametrize("equation, reactants, products", [
         ("A + B <=> C + D + B", {"A": 1, "B": 1}, {"C": 1, "D": 1, "B": 1}),
