@@ -48,12 +48,6 @@ Reaction::Reaction(const Composition& reactants_,
     setRate(rate_);
 
     // set flags ensuring correct serialization output
-    Composition third;
-    for (const auto& [name, stoich] : reactants) {
-        if (products.count(name)) {
-            third[name] = products.at(name) - stoich;
-        }
-    }
     if (tbody_) {
         string name = tbody_->name();
         if (reactants.count(name) && products.count(name)) {
@@ -64,14 +58,27 @@ Reaction::Reaction(const Composition& reactants_,
         if (name != "M") {
             m_third_body->explicit_3rd = true;
         }
-    } else if (!tbody_ && third.size() == 1
-               && m_rate->type() != "electron-collision-plasma")
-    {
-        // implicit third body
-        string name = third.begin()->first;
-        m_third_body = make_shared<ThirdBody>(name);
-        if (name != "M") {
-            m_third_body->explicit_3rd = true;
+    } else if (m_rate->type() == "Arrhenius") {
+        // Mark as explicitly elementary if YAML serialization would otherwise
+        // be parsed as an implicit three-body reaction in setEquation().
+        size_t common = 0;
+        for (const auto& [name, stoich] : reactants) {
+            if (products.count(name)) {
+                common += (stoich > 1 && products.at(name) > 1) ? 2 : 1;
+            }
+        }
+        auto intSum = [](const Composition& comp) -> size_t {
+            size_t total = 0;
+            for (const auto& [name, stoich] : comp) {
+                if (trunc(stoich) != stoich) {
+                    return 0;
+                }
+                total += static_cast<size_t>(stoich);
+            }
+            return total;
+        };
+        if (common == 1 && (intSum(reactants) == 3 || intSum(products) == 3)) {
+            m_explicit_type = true;
         }
     }
     check();
@@ -405,7 +412,10 @@ void Reaction::setEquation(const string& equation, const Kinetics* kin)
         // user override
         m_explicit_type = true;
         return;
-    } else if (kin && kin->thermo(0).nDim() != 3) {
+    } else if ((kin && kin->thermo(0).nDim() != 3)
+               || ba::starts_with(rate_type, "interface-")
+               || ba::starts_with(rate_type, "sticking-"))
+    {
         // interface reactions
         return;
     } else if (rate_type == "electron-collision-plasma") {

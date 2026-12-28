@@ -2902,3 +2902,150 @@ class TestElectronCollisionPlasmaRate:
         updated.TPX = 300, ct.one_atm, "O2:0.999999, E:1e-6"
         assert updated.forward_rate_constants[0] == approx(2.0 * old_rate, rel=1e-9)
         assert updated.elastic_power_loss == approx(2.0 * old_loss, rel=1e-9)
+
+
+class TestSpectatorSpecies:
+    """Spectator species appearing on both sides must not become third bodies."""
+
+    @staticmethod
+    def _load_yaml_roundtrip(rxn, interface=False):
+        from collections.abc import Mapping
+        from io import StringIO
+        from ruamel.yaml import YAML
+
+        def to_plain(obj):
+            if isinstance(obj, Mapping):
+                return {k: to_plain(v) for k, v in obj.items()}
+            if isinstance(obj, (list, tuple)):
+                return [to_plain(v) for v in obj]
+            return obj
+
+        species = sorted(set(rxn.reactants) | set(rxn.products))
+        rxn_dict = to_plain(dict(rxn.input_data))
+        is_sticking = "sticking-coefficient" in rxn_dict
+        needs_h2 = ("D" in species) or ("X" in species)
+        gas_species = [s for s in species if s in ("A", "C", "D", "X")] if (interface and (is_sticking or needs_h2)) else []
+        surf_species = [s for s in species if s not in gas_species]
+        spec_defs = [
+            {
+                "name": s,
+                "composition": {"H": 2 if (s == "A" and needs_h2) else 1},
+                "thermo": {"model": "constant-cp", "h0": 0.0, "s0": 0.0, "cp0": 1000.0},
+            }
+            for s in species
+        ]
+        phase = {
+            "name": "surf" if interface else "gas",
+            "thermo": "ideal-surface" if interface else "ideal-gas",
+            "species": surf_species if interface else species,
+            "kinetics": "surface" if interface else "gas",
+            "reactions": "all",
+        }
+        if interface:
+            phase["site-density"] = 1e-9
+        phases = [phase]
+        if gas_species:
+            phases.insert(0, {
+                "name": "gas",
+                "thermo": "ideal-gas",
+                "species": gas_species,
+                "kinetics": "gas",
+                "reactions": "none",
+            })
+
+        buf = StringIO()
+        YAML().dump(
+            {
+                "phases": phases,
+                "species": spec_defs,
+                "reactions": [rxn_dict],
+            },
+            buf,
+        )
+        yaml_str = buf.getvalue()
+        if gas_species:
+            gas = ct.Solution(yaml=yaml_str, name="gas")
+            return ct.Interface(yaml=yaml_str, name="surf", adjacent=[gas]).reaction(0)
+        if interface:
+            return ct.Interface(yaml=yaml_str, name="surf").reaction(0)
+        return ct.Solution(yaml=yaml_str, name="gas").reaction(0)
+
+    @pytest.mark.parametrize("rate_factory, expected_type, interface", [
+        (lambda: ct.ArrheniusRate(1e13, 0, 0), "Arrhenius", False),
+        (lambda: ct.BlowersMaselRate(1e13, 0, 1e4, 1e5), "Blowers-Masel", False),
+        (lambda: ct.InterfaceArrheniusRate(1e13, 0, 0), "interface-Arrhenius", True),
+        (lambda: ct.StickingArrheniusRate(0.1, 0, 0), "sticking-Arrhenius", True),
+        (lambda: ct.InterfaceBlowersMaselRate(1e13, 0, 1e4, 1e5), "interface-Blowers-Masel", True),
+    ])
+    @pytest.mark.parametrize("reactants, products", [
+        ({"A": 1, "B": 1}, {"C": 1, "B": 1}),
+        ({"A": 1, "B": 2}, {"C": 1, "B": 2}),
+        ({"A": 1, "B": 2}, {"C": 1, "B": 1}),
+        ({"A": 0.5, "B": 1}, {"C": 0.5, "B": 1}),
+        ({"A": 1, "B": 1}, {"C": 1, "D": 1, "B": 1}),
+    ])
+    def test_dict_form_preserves_spectator(self, rate_factory, expected_type, interface,
+                                           reactants, products):
+        rxn = ct.Reaction(reactants=reactants, products=products, rate=rate_factory())
+        assert rxn.reaction_type == expected_type
+        assert rxn.third_body is None
+        assert "efficiencies" not in rxn.input_data
+        assert dict(rxn.reactants) == reactants
+        assert dict(rxn.products) == products
+
+        if (
+            expected_type in ("Arrhenius", "interface-Arrhenius", "sticking-Arrhenius")
+            and reactants["B"] == products["B"]
+        ):
+            reloaded = self._load_yaml_roundtrip(rxn, interface=interface)
+            assert reloaded.reaction_type == expected_type
+            assert reloaded.third_body is None
+            assert dict(reloaded.reactants) == reactants
+            assert dict(reloaded.products) == products
+
+    def test_dict_form_gas_2_and_3_serializes_elementary(self):
+        rxn = ct.Reaction(
+            reactants={"A": 1, "B": 1},
+            products={"C": 1, "D": 1, "B": 1},
+            rate=ct.ArrheniusRate(1e13, 0, 0),
+        )
+        assert rxn.input_data["type"] == "elementary"
+        reloaded = self._load_yaml_roundtrip(rxn, interface=False)
+        assert reloaded.reaction_type == "Arrhenius"
+        assert reloaded.third_body is None
+
+    @pytest.mark.parametrize("rate_factory, expected_type", [
+        (lambda: ct.InterfaceArrheniusRate(1e13, 0, 0), "interface-Arrhenius"),
+        (lambda: ct.StickingArrheniusRate(0.1, 0, 0), "sticking-Arrhenius"),
+        (lambda: ct.InterfaceBlowersMaselRate(1e13, 0, 1e4, 1e5), "interface-Blowers-Masel"),
+        (lambda: ct.StickingBlowersMaselRate(0.1, 0, 1e4, 1e5), "sticking-Blowers-Masel"),
+    ])
+    @pytest.mark.parametrize("equation, reactants, products", [
+        ("A + B <=> C + D + B", {"A": 1, "B": 1}, {"C": 1, "D": 1, "B": 1}),
+        ("A + B <=> 2 X + B", {"A": 1, "B": 1}, {"X": 2, "B": 1}),
+    ])
+    def test_equation_form_interface_skips_third_body(self, rate_factory, expected_type,
+                                                      equation, reactants, products):
+        rxn = ct.Reaction(equation=equation, rate=rate_factory())
+        assert rxn.reaction_type == expected_type
+        assert rxn.third_body is None
+        assert "efficiencies" not in rxn.input_data
+        assert dict(rxn.reactants) == reactants
+        assert dict(rxn.products) == products
+
+        if expected_type in ("interface-Arrhenius", "sticking-Arrhenius"):
+            reloaded = self._load_yaml_roundtrip(rxn, interface=True)
+            assert reloaded.reaction_type == expected_type
+            assert reloaded.third_body is None
+
+    def test_valid_third_body_unchanged(self):
+        rxn_eq = ct.Reaction(equation="2 O + H2O <=> O2 + H2O",
+                             rate=ct.ArrheniusRate(1.2e11, -1.0, 0.0))
+        assert rxn_eq.reaction_type == "three-body-Arrhenius"
+        assert rxn_eq.third_body_name == "H2O"
+
+        rxn_dict = ct.Reaction(reactants={"O": 2}, products={"O2": 1},
+                               rate=ct.ArrheniusRate(1.2e11, -1.0, 0.0),
+                               third_body=ct.ThirdBody("H2O"))
+        assert rxn_dict.reaction_type == "three-body-Arrhenius"
+        assert rxn_dict.third_body_name == "H2O"
