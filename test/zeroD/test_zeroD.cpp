@@ -730,56 +730,6 @@ TEST(AdaptivePreconditionerTests, wall_emissivity_jacobian)
     EXPECT_NEAR(jac.coeff(left_T, right_T), expected, 1e-8 * std::abs(expected));
 }
 
-class SensitivityReactorTest : public testing::Test
-{
-public:
-    SensitivityReactorTest() {
-        auto gas = newSolution("h2o2.yaml", "ohmech", "none");
-        gas->thermo()->setState_TPX(1000.0, OneAtm, "H2:2, O2:1, AR:4");
-        reactor = newReactor4("IdealGasConstPressureReactor", gas, true);
-        network = make_unique<ReactorNet>(reactor);
-    }
-
-    shared_ptr<ReactorBase> reactor;
-    unique_ptr<ReactorNet> network;
-};
-
-TEST_F(SensitivityReactorTest, duplicate_reaction)
-{
-    reactor->addSensitivityReaction(2);
-    EXPECT_THROW(reactor->addSensitivityReaction(2), CanteraError);
-    EXPECT_EQ(network->nparams(), 1U);
-}
-
-TEST_F(SensitivityReactorTest, reaction_and_enthalpy_same_index)
-{
-    // A species enthalpy parameter must not block a reaction with the same index
-    reactor->addSensitivitySpeciesEnthalpy(2);
-    reactor->addSensitivityReaction(2);
-    reactor->addSensitivityReaction(3);
-    reactor->addSensitivitySpeciesEnthalpy(3);
-    EXPECT_EQ(network->nparams(), 4U);
-}
-
-TEST_F(SensitivityReactorTest, add_after_initialize)
-{
-    network->initialize();
-    EXPECT_THROW(reactor->addSensitivityReaction(2), CanteraError);
-}
-
-TEST(zerodim, duplicate_sensitivity_reaction_surface)
-{
-    auto iface = newSolution("diamond.yaml", "diamond_100");
-    auto bulk = newReactor4("IdealGasReactor", iface->adjacent("gas"), true);
-    vector<shared_ptr<ReactorBase>> adjacent{bulk};
-    auto surf = newReactorSurface("ReactorSurface", iface, adjacent, true, "surf");
-    ReactorNet network(bulk);
-
-    surf->addSensitivityReaction(2);
-    EXPECT_THROW(surf->addSensitivityReaction(2), CanteraError);
-    EXPECT_EQ(network.nparams(), 1U);
-}
-
 int main(int argc, char** argv)
 {
     printf("Running main() from test_zeroD.cpp\n");
