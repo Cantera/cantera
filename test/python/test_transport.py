@@ -466,6 +466,41 @@ def test_single_species_transport(model):
     if model == "multicomponent":
         assert single.multi_diff_coeffs[0, 0] == 0.0
 
+
+@pytest.mark.parametrize("model", ["multicomponent", "multicomponent-CK"])
+def test_multitransport_bdiff_cache_preserved(model):
+    """Thermal property calls must not overwrite cached binary diffusion coeffs."""
+    gas_a = ct.Solution("h2o2.yaml", transport_model=model)
+    gas_b = ct.Solution("h2o2.yaml", transport_model=model)
+    states = [
+        (500.0, 5 * ct.one_atm, "H2O2:1.0"),
+        (1200.0, 2 * ct.one_atm, "H2:0.2, O2:0.1, N2:0.5, H2O:0.15, AR:0.05"),
+    ]
+    for T, P, X in states:
+        gas_a.TPX = gas_b.TPX = T, P, X
+        bdiff_before = gas_a.binary_diff_coeffs.copy()
+        tc_a = gas_a.thermal_conductivity
+        td_a = gas_a.thermal_diff_coeffs.copy()
+        _ = gas_a.multi_diff_coeffs
+        assert np.array_equal(bdiff_before, gas_a.binary_diff_coeffs)
+
+        assert gas_b.thermal_conductivity == tc_a
+        assert np.array_equal(gas_b.thermal_diff_coeffs, td_a)
+        assert np.array_equal(gas_b.binary_diff_coeffs, bdiff_before)
+
+    single = ct.Solution(
+        thermo="ideal-gas", species=[gas_a.species("H2O2")], transport_model=model
+    )
+    single.TPX = 500.0, 5 * ct.one_atm, "H2O2:1.0"
+    bdiff_before = single.binary_diff_coeffs[0, 0]
+    mix_before = single.mix_diff_coeffs[0]
+    _ = single.thermal_conductivity
+    _ = single.thermal_diff_coeffs
+    assert single.binary_diff_coeffs[0, 0] == bdiff_before
+    assert single.mix_diff_coeffs[0] == mix_before
+    assert single.mix_diff_coeffs[0] == approx(bdiff_before, rel=1e-14)
+
+
 class TestDustyGas:
 
     @pytest.fixture

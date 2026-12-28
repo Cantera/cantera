@@ -137,6 +137,9 @@ protected:
     vector<double> m_frot_298;
     vector<double> m_rotrelax;
 
+    //! Viscosity-derived self-diffusion coefficients (times pressure)
+    vector<double> m_selfdiff;
+
     double m_lambda;
 
     // L matrix quantities
