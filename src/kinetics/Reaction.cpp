@@ -24,6 +24,30 @@ namespace ba = boost::algorithm;
 namespace Cantera
 {
 
+namespace
+{
+
+bool isThreeBodyStoich(const Composition& reactants, const Composition& products)
+{
+    size_t nreac = 0;
+    for (const auto& [name, stoich] : reactants) {
+        if (trunc(stoich) != stoich) {
+            return false;
+        }
+        nreac += static_cast<size_t>(stoich);
+    }
+    size_t nprod = 0;
+    for (const auto& [name, stoich] : products) {
+        if (trunc(stoich) != stoich) {
+            return false;
+        }
+        nprod += static_cast<size_t>(stoich);
+    }
+    return nreac == 3 || nprod == 3;
+}
+
+} // namespace
+
 Reaction::Reaction(const Composition& reactants_,
                    const Composition& products_,
                    shared_ptr<ReactionRate> rate_,
@@ -63,23 +87,12 @@ Reaction::Reaction(const Composition& reactants_,
         // be parsed as an implicit three-body reaction in setEquation().
         size_t common = 0;
         for (const auto& [name, stoich] : reactants) {
-            if (products.count(name)) {
-                common += (stoich > 1 && products.at(name) > 1) ? 2 : 1;
+            auto it = products.find(name);
+            if (it != products.end()) {
+                common += (stoich > 1 && it->second > 1) ? 2 : 1;
             }
         }
-        auto intSum = [](const Composition& comp) -> size_t {
-            size_t total = 0;
-            for (const auto& [name, stoich] : comp) {
-                if (trunc(stoich) != stoich) {
-                    return 0;
-                }
-                total += static_cast<size_t>(stoich);
-            }
-            return total;
-        };
-        size_t nreac = intSum(reactants);
-        size_t nprod = intSum(products);
-        if (common == 1 && nreac > 0 && nprod > 0 && (nreac == 3 || nprod == 3)) {
+        if (common == 1 && isThreeBodyStoich(reactants, products)) {
             m_explicit_type = true;
         }
     }
@@ -507,34 +520,10 @@ void Reaction::setEquation(const string& equation, const Kinetics* kin)
         }
 
     } else if (third_body != "M" && !ba::starts_with(rate_type, "three-body")
-            && !ba::starts_with(third_body, "(+"))
+            && !ba::starts_with(third_body, "(+")
+            && !isThreeBodyStoich(reactants, products))
     {
-        // check for conditions of three-body reactions:
-        // - integer stoichiometric conditions
-        // - either reactant or product side involves exactly three species
-        size_t nreac = 0;
-        size_t nprod = 0;
-
-        // ensure that all reactants have integer stoichiometric coefficients
-        for (const auto& [name, stoich] : reactants) {
-            if (trunc(stoich) != stoich) {
-                return;
-            }
-            nreac += static_cast<size_t>(stoich);
-        }
-
-        // ensure that all products have integer stoichiometric coefficients
-        for (const auto& [name, stoich] : products) {
-            if (trunc(stoich) != stoich) {
-                return;
-            }
-            nprod += static_cast<size_t>(stoich);
-        }
-
-        // either reactant or product side involves exactly three species
-        if (nreac != 3 && nprod != 3) {
-            return;
-        }
+        return;
     }
 
     if (m_third_body) {
