@@ -2318,6 +2318,14 @@ class ThermoPhase(_SolutionBase):
         the key ``type``. Supported values are ``isotropic``, ``discretized``,
         and ``Boltzmann-two-term``.
 
+        For the ``Boltzmann-two-term`` distribution, the optional
+        ``growth-model`` parameter selects the electron density growth model.
+        It defaults to temporal growth.
+
+        See the :ref:`plasma YAML documentation <sec-yaml-plasma>` for further
+        details.
+
+
         Examples
         --------
         Isotropic distribution::
@@ -2338,11 +2346,12 @@ class ThermoPhase(_SolutionBase):
                 "normalize": False,
             })
 
-        Boltzmann two-term distribution with a generated grid::
+        Boltzmann two-term distribution with a generated grid and spatial growth::
 
             gas.set_electron_energy_distribution_parameters({
                 "type": "Boltzmann-two-term",
-                "initial-max-energy-level": "60 eV",
+                "growth-model": "spatial",
+                "initial-max-energy-level": 60.0,
                 "grid-cell-count": 301,
                 "energy-level-spacing": "linear",
                 "reduced-field-threshold-before-Maxwellian": "1.0 Td",
@@ -2360,7 +2369,7 @@ class ThermoPhase(_SolutionBase):
 
             gas.set_electron_energy_distribution_parameters({
                 "type": "Boltzmann-two-term",
-                "initial-max-energy-level": "60 eV",
+                "initial-max-energy-level": 60,
                 "grid-cell-count": 301,
                 "energy-grid-adaptation": {
                     "enabled": True,
@@ -2368,12 +2377,15 @@ class ThermoPhase(_SolutionBase):
                     "max-decay-decades": 12.0,
                     "update-factor": 0.1,
                     "max-iterations": 1000,
-                    "Maxwellian-reset": true
+                    "Maxwellian-reset": True,
                 },
             })
 
-        Changing the electron energy distribution model or grid invalidates the
-        previously stored electron energy distribution.
+        Changing the electron energy distribution model, the growth model, or
+        the grid invalidates the previously stored electron energy distribution.
+        For the ``Boltzmann-two-term`` distribution, call
+        `update_electron_energy_distribution` after reconfiguration to compute
+        the new distribution.
 
         .. versionadded:: 4.0
         """
