@@ -2902,3 +2902,105 @@ class TestElectronCollisionPlasmaRate:
         updated.TPX = 300, ct.one_atm, "O2:0.999999, E:1e-6"
         assert updated.forward_rate_constants[0] == approx(2.0 * old_rate, rel=1e-9)
         assert updated.elastic_power_loss == approx(2.0 * old_loss, rel=1e-9)
+
+
+class TestSpectatorSpecies:
+    """Spectator species appearing on both sides must not become third bodies."""
+
+    @pytest.fixture
+    def gas(self):
+        return ct.Solution("h2o2.yaml", transport_model=None)
+
+    @pytest.fixture
+    def surf(self):
+        return ct.Interface("ptcombust.yaml", "Pt_surf")
+
+    @pytest.mark.parametrize("rate_factory, expected_type", [
+        (lambda: ct.ArrheniusRate(1e13, 0, 0), "Arrhenius"),
+        (lambda: ct.BlowersMaselRate(1e13, 0, 1e4, 1e5), "Blowers-Masel"),
+        (lambda: ct.InterfaceArrheniusRate(1e13, 0, 0), "interface-Arrhenius"),
+        (lambda: ct.StickingArrheniusRate(0.1, 0, 0), "sticking-Arrhenius"),
+        (
+            lambda: ct.InterfaceBlowersMaselRate(1e13, 0, 1e4, 1e5),
+            "interface-Blowers-Masel",
+        ),
+    ])
+    @pytest.mark.parametrize("reactants, products", [
+        ({"A": 1, "B": 1}, {"C": 1, "B": 1}),
+        ({"A": 1, "B": 2}, {"C": 1, "B": 2}),
+        ({"A": 1, "B": 2}, {"C": 1, "B": 1}),
+        ({"A": 0.5, "B": 1}, {"C": 0.5, "B": 1}),
+        ({"A": 2, "B": 1}, {"C": 1.5, "B": 1}),
+        ({"A": 1, "B": 1}, {"C": 1, "D": 1, "B": 1}),
+    ])
+    def test_dict_form_preserves_spectator(self, rate_factory, expected_type,
+                                           reactants, products):
+        rxn = ct.Reaction(reactants=reactants, products=products, rate=rate_factory())
+        assert rxn.reaction_type == expected_type
+        assert rxn.third_body is None
+        assert "efficiencies" not in rxn.input_data
+        assert dict(rxn.reactants) == reactants
+        assert dict(rxn.products) == products
+
+    @pytest.mark.parametrize("reactants, products, expect_type_key", [
+        ({"OH": 1, "H2O": 1}, {"OH": 1, "H2O": 1}, False),
+        ({"H2O2": 1, "H2O": 1}, {"OH": 2, "H2O": 1}, True),
+        ({"OH": 2, "H2O": 1}, {"H2O2": 1, "H2O": 1}, True),
+    ])
+    def test_dict_form_gas_roundtrip(self, gas, reactants, products, expect_type_key):
+        rxn = ct.Reaction(reactants=reactants, products=products,
+                          rate=ct.ArrheniusRate(1e13, 0, 0))
+        assert ("type" in rxn.input_data) == expect_type_key
+        if expect_type_key:
+            assert rxn.input_data["type"] == "elementary"
+        reloaded = ct.Reaction.from_dict(rxn.input_data, kinetics=gas)
+        assert reloaded.reaction_type == "Arrhenius"
+        assert reloaded.third_body is None
+        assert dict(reloaded.reactants) == reactants
+        assert dict(reloaded.products) == products
+
+    @pytest.mark.parametrize("rate_factory, expected_type", [
+        (lambda: ct.InterfaceArrheniusRate(1e13, 0, 0), "interface-Arrhenius"),
+        (lambda: ct.StickingArrheniusRate(0.1, 0, 0), "sticking-Arrhenius"),
+        (
+            lambda: ct.InterfaceBlowersMaselRate(1e13, 0, 1e4, 1e5),
+            "interface-Blowers-Masel",
+        ),
+        (
+            lambda: ct.StickingBlowersMaselRate(0.1, 0, 1e4, 1e5),
+            "sticking-Blowers-Masel",
+        ),
+    ])
+    @pytest.mark.parametrize("equation, reactants, products", [
+        ("H2O2 + PT(S) <=> 2 OH + PT(S)", {"H2O2": 1, "PT(S)": 1},
+         {"OH": 2, "PT(S)": 1}),
+        ("A + B <=> C + D + B", {"A": 1, "B": 1}, {"C": 1, "D": 1, "B": 1}),
+    ])
+    def test_equation_form_interface_skips_third_body(self, surf, rate_factory,
+                                                      expected_type, equation,
+                                                      reactants, products):
+        rxn = ct.Reaction(equation=equation, rate=rate_factory())
+        assert rxn.reaction_type == expected_type
+        assert rxn.third_body is None
+        assert "efficiencies" not in rxn.input_data
+        assert dict(rxn.reactants) == reactants
+        assert dict(rxn.products) == products
+
+        if "PT(S)" in reactants and expected_type in (
+            "interface-Arrhenius", "sticking-Arrhenius"
+        ):
+            reloaded = ct.Reaction.from_dict(rxn.input_data, kinetics=surf)
+            assert reloaded.reaction_type == expected_type
+            assert reloaded.third_body is None
+
+    def test_valid_third_body_unchanged(self):
+        rxn_eq = ct.Reaction(equation="2 O + H2O <=> O2 + H2O",
+                             rate=ct.ArrheniusRate(1.2e11, -1.0, 0.0))
+        assert rxn_eq.reaction_type == "three-body-Arrhenius"
+        assert rxn_eq.third_body_name == "H2O"
+
+        rxn_dict = ct.Reaction(reactants={"O": 2}, products={"O2": 1},
+                               rate=ct.ArrheniusRate(1.2e11, -1.0, 0.0),
+                               third_body=ct.ThirdBody("H2O"))
+        assert rxn_dict.reaction_type == "three-body-Arrhenius"
+        assert rxn_dict.third_body_name == "H2O"
