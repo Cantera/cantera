@@ -430,6 +430,10 @@ void MultiTransport::update_T()
 
 void MultiTransport::update_C()
 {
+    // Viscosity depends on mole fractions; invalidate cached mixture viscosity
+    // unconditionally since m_molefracs_last is only updated by solveLMatrixEquation().
+    m_visc_ok = false;
+
     // Update the local mole fraction array
     m_thermo->getMoleFractions(m_molefracs);
 

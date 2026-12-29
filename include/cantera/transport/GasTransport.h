@@ -314,9 +314,10 @@ protected:
     //! work space length = #m_nsp
     vector<double> m_spwork;
 
-    //! additional work spaces length = #m_nsp
-    vector<double> m_spwork2;
-    vector<double> m_spwork3;
+    //! Additional scratch work spaces of length #m_nsp for diffusion and
+    //! thermal diffusion calculations
+    vector<double> m_diffwork1;
+    vector<double> m_diffwork2;
 
     //! Precomputed 1 / (sqrt(8) * m_wratkj1(j, k)) stored column-major at (k, j)
     DenseMatrix m_inv_sqrt8_wratkj1;

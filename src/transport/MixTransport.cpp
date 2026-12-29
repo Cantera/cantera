@@ -170,13 +170,13 @@ void MixTransport::getThermalDiffCoeffs(span<double> dt)
 
     auto y = m_thermo->massFractions();
 
-    if (m_spwork2.size() != m_nsp) {
-        m_spwork2.resize(m_nsp);
-        m_spwork3.resize(m_nsp);
+    if (m_diffwork1.size() != m_nsp) {
+        m_diffwork1.resize(m_nsp);
+        m_diffwork2.resize(m_nsp);
     }
 
     // Compute (m_phi * m_molefracs) via BLAS/Eigen DGEMV
-    multiply(m_phi, m_molefracs, m_spwork2);
+    multiply(m_phi, m_molefracs, m_diffwork1);
 
     vector<double>& a = m_spwork;
     for (size_t k = 0; k < m_nsp; ++k) {
@@ -184,18 +184,18 @@ void MixTransport::getThermalDiffCoeffs(span<double> dt)
             a[k] = 0.0;
         } else {
             double lambda_mono_k = (15.0 / 4.0) * m_visc[k] / m_mw[k];
-            double sum = m_spwork2[k] - m_molefracs[k] * m_phi(k, k);
+            double sum = m_diffwork1[k] - m_molefracs[k] * m_phi(k, k);
             a[k] = lambda_mono_k / (1.0 + 1.065 * sum / m_molefracs[k]);
         }
     }
 
     // Compute dt[k] = p * (y[k] * (m_dt_T * a)[k] - a[k] * (m_dt_T * y)[k])
-    multiply(m_dt_T, a, m_spwork2);
-    multiply(m_dt_T, y, m_spwork3);
+    multiply(m_dt_T, a, m_diffwork1);
+    multiply(m_dt_T, y, m_diffwork2);
 
     double p = m_thermo->pressure();
     for (size_t k = 0; k < m_nsp; ++k) {
-        dt[k] = p * (y[k] * m_spwork2[k] - a[k] * m_spwork3[k]);
+        dt[k] = p * (y[k] * m_diffwork1[k] - a[k] * m_diffwork2[k]);
     }
 
     vector<double>& Dm = m_spwork;

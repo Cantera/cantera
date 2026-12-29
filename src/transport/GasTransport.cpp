@@ -319,18 +319,18 @@ void GasTransport::getMixDiffCoeffsMass(span<double> d)
     if (m_nsp == 1) {
         d[0] = m_bdiff(0,0) / p;
     } else {
-        if (m_spwork2.size() != m_nsp) {
-            m_spwork2.resize(m_nsp);
-            m_spwork3.resize(m_nsp);
+        if (m_diffwork1.size() != m_nsp) {
+            m_diffwork1.resize(m_nsp);
+            m_diffwork2.resize(m_nsp);
         }
         for (size_t i = 0; i < m_nsp; i++) {
-            m_spwork2[i] = m_molefracs[i] * m_mw[i];
+            m_diffwork1[i] = m_molefracs[i] * m_mw[i];
         }
         multiply(m_rbdiff, m_molefracs, d);
-        multiply(m_rbdiff, m_spwork2, m_spwork3);
+        multiply(m_rbdiff, m_diffwork1, m_diffwork2);
         for (size_t k = 0; k < m_nsp; k++) {
             double delta_mw = mmw - m_mw[k] * m_molefracs[k];
-            d[k] = delta_mw / std::max(Tiny, p * (delta_mw * d[k] + m_molefracs[k] * m_spwork3[k]));
+            d[k] = delta_mw / std::max(Tiny, p * (delta_mw * d[k] + m_molefracs[k] * m_diffwork2[k]));
         }
     }
 }
@@ -347,8 +347,8 @@ void GasTransport::init(shared_ptr<ThermoPhase> thermo, int mode)
 
     m_molefracs.resize(m_nsp);
     m_spwork.resize(m_nsp);
-    m_spwork2.resize(m_nsp);
-    m_spwork3.resize(m_nsp);
+    m_diffwork1.resize(m_nsp);
+    m_diffwork2.resize(m_nsp);
     m_visc.resize(m_nsp);
     m_sqvisc.resize(m_nsp);
     m_phi.resize(m_nsp, m_nsp, 0.0);
