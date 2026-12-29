@@ -410,6 +410,19 @@ class Testck2yaml:
         assert "R1A+R1B(+M) <=> H+P1(+M)" in captured.out
         assert "could not convert string to float" in captured.out
 
+    def test_multiple_keywords_on_one_line(self):
+        output = self.convert("troe-one-line.inp", thermo="dummy-thermo.dat")
+        rxn = load_yaml(output)["reactions"][0]
+        assert rxn["low-P-rate-constant"] == {"A": 1.0e20, "b": -1.0, "Ea": 0.0}
+        assert rxn["Troe"] == {"A": 0.5, "T3": 100.0, "T1": 2000.0, "T2": 5000.0}
+        assert rxn["efficiencies"] == {"AR": 0.7, "R3": 2.0}
+
+    def test_unrecognized_keywords_rejected(self):
+        with pytest.raises(ck2yaml.InputError, match="Unrecognized keyword") as err:
+            self.convert("unrecognized-keywords.inp", thermo="dummy-thermo.dat")
+        for keyword in ["LOWMX", "TROEMX", "EXCI", "R3", "FOO", "TROE"]:
+            assert f"Unrecognized keyword '{keyword}'" in str(err.value)
+
     def test_invalid_reaction_equation(self):
         with pytest.raises(ck2yaml.InputError):
             self.convert('invalid-equation.inp', thermo='dummy-thermo.dat')
