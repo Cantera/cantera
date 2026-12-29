@@ -78,7 +78,22 @@ double GasTransport::viscosity()
         vismix += m_molefracs[k] * m_visc[k]/m_spwork[k]; //denom;
     }
     m_viscmix = vismix;
+    m_visc_ok = true;
     return vismix;
+}
+
+void GasTransport::initViscosityFactors()
+{
+    m_inv_sqrt8_wratkj1.resize(m_nsp, m_nsp, 0.0);
+    m_inv_sqvisc.resize(m_nsp);
+    m_visc_over_mw.resize(m_nsp);
+    m_mw_over_visc.resize(m_nsp);
+    const double inv_sqrt8 = 1.0 / sqrt(8.0);
+    for (size_t j = 0; j < m_nsp; j++) {
+        for (size_t k = j; k < m_nsp; k++) {
+            m_inv_sqrt8_wratkj1(k, j) = inv_sqrt8 / m_wratkj1(j, k);
+        }
+    }
 }
 
 void GasTransport::updateViscosity_T()
@@ -86,17 +101,30 @@ void GasTransport::updateViscosity_T()
     if (!m_spvisc_ok) {
         updateSpeciesViscosities();
     }
+    if (m_inv_sqrt8_wratkj1.nRows() != m_nsp) {
+        initViscosityFactors();
+    }
+
+    for (size_t k = 0; k < m_nsp; k++) {
+        m_inv_sqvisc[k] = 1.0 / m_sqvisc[k];
+        m_visc_over_mw[k] = m_visc[k] / m_mw[k];
+        m_mw_over_visc[k] = m_mw[k] / m_visc[k];
+    }
 
     // see Eq. (9-5.14) of Poling et al. (2001)
     for (size_t j = 0; j < m_nsp; j++) {
-        for (size_t k = j; k < m_nsp; k++) {
-            double vratiokj = m_visc[k]/m_visc[j];
-            double wratiojk = m_mw[j]/m_mw[k];
-
+        const double inv_sqv_j = m_inv_sqvisc[j];
+        const double v_over_mw_j = m_visc_over_mw[j];
+        const double* wrat_col = &m_wratjk(0, j);
+        const double* inv_w_col = &m_inv_sqrt8_wratkj1(0, j);
+        double* phi_col = &m_phi(0, j);
+        phi_col[j] = 1.0;
+        for (size_t k = j + 1; k < m_nsp; k++) {
             // Note that m_wratjk(k,j) holds the square root of m_wratjk(j,k)!
-            double factor1 = 1.0 + (m_sqvisc[k]/m_sqvisc[j]) * m_wratjk(k,j);
-            m_phi(k,j) = factor1*factor1 / (sqrt(8.0) * m_wratkj1(j,k));
-            m_phi(j,k) = m_phi(k,j)/(vratiokj * wratiojk);
+            double factor1 = 1.0 + (m_sqvisc[k] * inv_sqv_j) * wrat_col[k];
+            double phi_kj = (factor1 * factor1) * inv_w_col[k];
+            phi_col[k] = phi_kj;
+            m_phi(j, k) = phi_kj * (v_over_mw_j * m_mw_over_visc[k]);
         }
     }
     m_viscwt_ok = true;
@@ -120,27 +148,78 @@ void GasTransport::updateSpeciesViscosities()
     m_spvisc_ok = true;
 }
 
+void GasTransport::packDiffCoeffs()
+{
+    const size_t npairs = m_diffcoeffs.size();
+    const size_t ncoeffs = (m_mode == CK_Mode) ? 4 : 5;
+    for (size_t c = 0; c < ncoeffs; c++) {
+        m_diffcoeffs_soa[c].resize(npairs);
+    }
+    for (size_t ic = 0; ic < npairs; ic++) {
+        const auto& coeffs = m_diffcoeffs[ic];
+        for (size_t c = 0; c < ncoeffs; c++) {
+            m_diffcoeffs_soa[c][ic] = coeffs[c];
+        }
+    }
+    m_bdiff_pair_buf.resize(npairs);
+    m_rbdiff_pair_buf.resize(npairs);
+    m_diffcoeffs_soa_ok = true;
+}
+
 void GasTransport::updateDiff_T()
 {
     update_T();
+    const size_t npairs = m_diffcoeffs.size();
+    if (!m_diffcoeffs_soa_ok || m_diffcoeffs_soa[0].size() != npairs) {
+        packDiffCoeffs();
+    }
+    if (m_rbdiff.nRows() != m_nsp) {
+        m_rbdiff.resize(m_nsp, m_nsp, 0.0);
+    }
+
     // evaluate binary diffusion coefficients at unit pressure
-    size_t ic = 0;
+    const double t0 = m_polytempvec[0];
+    const double t1 = m_polytempvec[1];
+    const double t2 = m_polytempvec[2];
+    const double t3 = m_polytempvec[3];
+    const double* c0 = m_diffcoeffs_soa[0].data();
+    const double* c1 = m_diffcoeffs_soa[1].data();
+    const double* c2 = m_diffcoeffs_soa[2].data();
+    const double* c3 = m_diffcoeffs_soa[3].data();
+    double* bbuf = m_bdiff_pair_buf.data();
+    double* rbuf = m_rbdiff_pair_buf.data();
+
     if (m_mode == CK_Mode) {
-        for (size_t i = 0; i < m_nsp; i++) {
-            for (size_t j = i; j < m_nsp; j++) {
-                m_bdiff(i,j) = exp(dot4(m_polytempvec, m_diffcoeffs[ic]));
-                m_bdiff(j,i) = m_bdiff(i,j);
-                ic++;
-            }
+        for (size_t ic = 0; ic < npairs; ic++) {
+            double val = exp(t0 * c0[ic] + t1 * c1[ic] + t2 * c2[ic] + t3 * c3[ic]);
+            bbuf[ic] = val;
+            rbuf[ic] = 1.0 / val;
         }
     } else {
-        for (size_t i = 0; i < m_nsp; i++) {
-            for (size_t j = i; j < m_nsp; j++) {
-                m_bdiff(i,j) = m_temp * m_sqrt_t*dot5(m_polytempvec,
-                                                      m_diffcoeffs[ic]);
-                m_bdiff(j,i) = m_bdiff(i,j);
-                ic++;
-            }
+        const double t4 = m_polytempvec[4];
+        const double* c4 = m_diffcoeffs_soa[4].data();
+        const double t15 = m_temp * m_sqrt_t;
+        for (size_t ic = 0; ic < npairs; ic++) {
+            double val = t15 * (t0 * c0[ic] + t1 * c1[ic] + t2 * c2[ic]
+                                + t3 * c3[ic] + t4 * c4[ic]);
+            bbuf[ic] = val;
+            rbuf[ic] = 1.0 / val;
+        }
+    }
+
+    size_t ic = 0;
+    for (size_t i = 0; i < m_nsp; i++) {
+        m_bdiff(i, i) = bbuf[ic];
+        m_rbdiff(i, i) = 0.0;
+        ic++;
+        for (size_t j = i + 1; j < m_nsp; j++) {
+            double bd = bbuf[ic];
+            double rbd = rbuf[ic];
+            m_bdiff(i, j) = bd;
+            m_bdiff(j, i) = bd;
+            m_rbdiff(i, j) = rbd;
+            m_rbdiff(j, i) = rbd;
+            ic++;
         }
     }
     m_bindiff_ok = true;
@@ -181,17 +260,15 @@ void GasTransport::getMixDiffCoeffs(span<double> d)
     if (m_nsp == 1) {
         d[0] = m_bdiff(0,0) / p;
     } else {
+        multiply(m_rbdiff, m_molefracs, d);
+        const double rp = 1.0 / p;
+        const double inv_p_mmw = rp / mmw;
         for (size_t k = 0; k < m_nsp; k++) {
-            double sum2 = 0.0;
-            for (size_t j = 0; j < m_nsp; j++) {
-                if (j != k) {
-                    sum2 += m_molefracs[j] / m_bdiff(j,k);
-                }
-            }
+            double sum2 = d[k];
             if (sum2 <= 0.0) {
-                d[k] = m_bdiff(k,k) / p;
+                d[k] = m_bdiff(k, k) * rp;
             } else {
-                d[k] = (mmw - m_molefracs[k] * m_mw[k])/(p * mmw * sum2);
+                d[k] = (mmw - m_molefracs[k] * m_mw[k]) * inv_p_mmw / sum2;
             }
         }
     }
@@ -212,17 +289,14 @@ void GasTransport::getMixDiffCoeffsMole(span<double> d)
     if (m_nsp == 1) {
         d[0] = m_bdiff(0,0) / p;
     } else {
+        multiply(m_rbdiff, m_molefracs, d);
+        const double rp = 1.0 / p;
         for (size_t k = 0; k < m_nsp; k++) {
-            double sum2 = 0.0;
-            for (size_t j = 0; j < m_nsp; j++) {
-                if (j != k) {
-                    sum2 += m_molefracs[j] / m_bdiff(j,k);
-                }
-            }
+            double sum2 = d[k];
             if (sum2 <= 0.0) {
-                d[k] = m_bdiff(k,k) / p;
+                d[k] = m_bdiff(k, k) * rp;
             } else {
-                d[k] = (1 - m_molefracs[k]) / (p * sum2);
+                d[k] = (1.0 - m_molefracs[k]) * rp / sum2;
             }
         }
     }
@@ -245,18 +319,18 @@ void GasTransport::getMixDiffCoeffsMass(span<double> d)
     if (m_nsp == 1) {
         d[0] = m_bdiff(0,0) / p;
     } else {
-        for (size_t k=0; k<m_nsp; k++) {
-            double sum1 = 0.0;
-            double sum2 = 0.0;
-            for (size_t i=0; i<m_nsp; i++) {
-                if (i==k) {
-                    continue;
-                }
-                sum1 += m_molefracs[i] / m_bdiff(k,i);
-                sum2 += m_molefracs[i] * m_mw[i] / m_bdiff(k,i);
-            }
-            double delta_mw = mmw - m_mw[k]*m_molefracs[k];
-            d[k] = delta_mw / std::max(Tiny, p*(delta_mw*sum1 + m_molefracs[k]*sum2));
+        if (m_spwork2.size() != m_nsp) {
+            m_spwork2.resize(m_nsp);
+            m_spwork3.resize(m_nsp);
+        }
+        for (size_t i = 0; i < m_nsp; i++) {
+            m_spwork2[i] = m_molefracs[i] * m_mw[i];
+        }
+        multiply(m_rbdiff, m_molefracs, d);
+        multiply(m_rbdiff, m_spwork2, m_spwork3);
+        for (size_t k = 0; k < m_nsp; k++) {
+            double delta_mw = mmw - m_mw[k] * m_molefracs[k];
+            d[k] = delta_mw / std::max(Tiny, p * (delta_mw * d[k] + m_molefracs[k] * m_spwork3[k]));
         }
     }
 }
@@ -273,10 +347,13 @@ void GasTransport::init(shared_ptr<ThermoPhase> thermo, int mode)
 
     m_molefracs.resize(m_nsp);
     m_spwork.resize(m_nsp);
+    m_spwork2.resize(m_nsp);
+    m_spwork3.resize(m_nsp);
     m_visc.resize(m_nsp);
     m_sqvisc.resize(m_nsp);
     m_phi.resize(m_nsp, m_nsp, 0.0);
     m_bdiff.resize(m_nsp, m_nsp);
+    m_rbdiff.resize(m_nsp, m_nsp, 0.0);
 
     // make a local copy of the molecular weights
     m_mw.resize(m_nsp);
@@ -291,6 +368,8 @@ void GasTransport::init(shared_ptr<ThermoPhase> thermo, int mode)
             m_wratkj1(j,k) = sqrt(1.0 + m_mw[k]/m_mw[j]);
         }
     }
+    initViscosityFactors();
+    packDiffCoeffs();
 }
 
 void GasTransport::setupCollisionParameters()
@@ -362,6 +441,7 @@ void GasTransport::invalidateCache()
     m_spvisc_ok = false;
     m_viscwt_ok = false;
     m_bindiff_ok = false;
+    m_diffcoeffs_soa_ok = false;
 }
 
 void GasTransport::setupCollisionIntegral()
