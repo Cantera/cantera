@@ -12,6 +12,7 @@
 #include "cantera/base/stringUtils.h"
 #include "cantera/thermo/ThermoPhase.h"
 #include "cantera/thermo/SurfPhase.h"
+#include "cantera/thermo/PlasmaPhase.h"
 #include "cantera/base/utilities.h"
 #include <boost/algorithm/string.hpp>
 #include <boost/range/adaptor/reversed.hpp>
@@ -56,6 +57,38 @@ const map<string, string> reverseAliasMap = {
     {"oxidizer-velocity", "Uo"},
 };
 
+// The electron temperature of a PlasmaPhase is not part of the state vector used by
+// saveState() and restoreState(). To keep a separate value for each entry, it is
+// stored in an additional slot that follows the state vector of each entry.
+
+//! Number of additional slots stored after the state vector of each entry
+size_t extraStateSize(const ThermoPhase& phase)
+{
+    return dynamic_cast<const PlasmaPhase*>(&phase) ? 1 : 0;
+}
+
+//! Save the electron temperature of a PlasmaPhase to an entry
+void saveElectronTemperature(const ThermoPhase& phase, double* entry)
+{
+    if (extraStateSize(phase)) {
+        entry[phase.stateSize()] = phase.electronTemperature();
+    }
+}
+
+//! Restore the electron temperature of a PlasmaPhase from an entry
+void restoreElectronTemperature(ThermoPhase& phase, const double* entry)
+{
+    auto plasma = dynamic_cast<PlasmaPhase*>(&phase);
+    // The electron temperature is an independent variable only for an isotropic
+    // electron energy distribution; otherwise, it is derived from the distribution.
+    if (plasma && plasma->electronEnergyDistributionType() == "isotropic") {
+        double Te = entry[phase.stateSize()];
+        if (Te != plasma->electronTemperature()) {
+            plasma->setElectronTemperature(Te);
+        }
+    }
+}
+
 } // end unnamed namespace
 
 const map<string, string>& _componentAliasMap()
@@ -74,7 +107,7 @@ SolutionArray::SolutionArray(const shared_ptr<Solution>& sol,
         throw CanteraError("SolutionArray::SolutionArray",
             "Unable to create SolutionArray from invalid Solution object.");
     }
-    m_stride = m_sol->thermo()->stateSize();
+    m_stride = m_sol->thermo()->stateSize() + extraStateSize(*m_sol->thermo());
     m_sol->thermo()->addSpeciesLock();
     m_data = make_shared<vector<double>>(m_dataSize * m_stride, 0.);
     m_extra = make_shared<map<string, AnyValue>>();
@@ -166,8 +199,10 @@ void setScalar(AnyValue& extra, const AnyValue& data, const vector<int>& slice);
 void SolutionArray::reset()
 {
     size_t nState = m_sol->thermo()->stateSize();
-    vector<double> state(nState);
-    m_sol->thermo()->saveState(state); // thermo contains current state
+    vector<double> state(m_stride);
+    // thermo contains current state
+    m_sol->thermo()->saveState(span<double>(state.data(), nState));
+    saveElectronTemperature(*m_sol->thermo(), state.data());
     for (size_t k = 0; k < m_size; ++k) {
         std::copy(state.begin(), state.end(), m_data->data() + m_active[k] * m_stride);
     }
@@ -232,9 +267,14 @@ void SolutionArray::setApiShape(const vector<long int>& shape)
 
 void SolutionArray::_resize(size_t size)
 {
+    size_t oldSize = m_dataSize;
     m_size = size;
     m_dataSize = size;
     m_data->resize(m_dataSize * m_stride, 0.);
+    for (size_t i = oldSize; i < m_dataSize; ++i) {
+        // new entries use the current electron temperature (if applicable)
+        saveElectronTemperature(*m_sol->thermo(), m_data->data() + i * m_stride);
+    }
     for (auto& [key, data] : *m_extra) {
         _resizeExtra(key);
     }
@@ -747,7 +787,7 @@ AnyValue SolutionArray::getComponent(const string& name) const
         ix = m_sol->thermo()->nativeState()[_name];
     } else {
         // species information
-        ix += m_stride - m_sol->thermo()->nSpecies();
+        ix += m_sol->thermo()->stateSize() - m_sol->thermo()->nSpecies();
     }
     for (size_t k = 0; k < m_size; ++k) {
         data[k] = (*m_data)[m_active[k] * m_stride + ix];
@@ -791,7 +831,7 @@ void SolutionArray::setComponent(const string& name, const AnyValue& data)
     if (ix == npos) {
         ix = m_sol->thermo()->nativeState()[name];
     } else {
-        ix += m_stride - m_sol->thermo()->nSpecies();
+        ix += m_sol->thermo()->stateSize() - m_sol->thermo()->nSpecies();
     }
     for (size_t k = 0; k < m_size; ++k) {
         (*m_data)[m_active[k] * m_stride + ix] = vec[k];
@@ -814,6 +854,7 @@ void SolutionArray::setLoc(int loc, bool restore)
         size_t nState = m_sol->thermo()->stateSize();
         m_sol->thermo()->restoreState(
             span<const double>(m_data->data() + m_loc * m_stride, nState));
+        restoreElectronTemperature(*m_sol->thermo(), m_data->data() + m_loc * m_stride);
     }
 }
 
@@ -823,6 +864,7 @@ void SolutionArray::updateState(int loc)
     size_t nState = m_sol->thermo()->stateSize();
     m_sol->thermo()->saveState(
         span<double>(m_data->data() + m_loc * m_stride, nState));
+    saveElectronTemperature(*m_sol->thermo(), m_data->data() + m_loc * m_stride);
 }
 
 vector<double> SolutionArray::getState(int loc) const
@@ -851,6 +893,7 @@ void SolutionArray::setState(int loc, const vector<double>& state)
     m_sol->thermo()->restoreState(state);
     m_sol->thermo()->saveState(
         span<double>(m_data->data() + m_loc * m_stride, nState));
+    saveElectronTemperature(*m_sol->thermo(), m_data->data() + m_loc * m_stride);
 }
 
 void SolutionArray::normalize() {
