@@ -89,6 +89,9 @@ void IonGasTransport::init(shared_ptr<ThermoPhase> thermo, int mode)
             m_wratkj1(j,k) = sqrt(1.0 + m_mw[k]/m_mw[j]);
         }
     }
+    invalidateCache();
+    initViscosityFactors();
+    packDiffCoeffs();
 }
 
 double IonGasTransport::viscosity()

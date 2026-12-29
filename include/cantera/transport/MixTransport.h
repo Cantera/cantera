@@ -143,6 +143,8 @@ public:
 
     void init(shared_ptr<ThermoPhase> thermo, int mode=0) override;
 
+    void invalidateCache() override;
+
 protected:
     //! Update the temperature dependent parts of the species thermal
     //! conductivities
@@ -151,6 +153,21 @@ protected:
      * assumed to be independent of pressure
      */
     void updateCond_T();
+
+    //! Group species pairs by collision integral polynomial index for vectorized
+    //! C* evaluation in getThermalDiffCoeffs()
+    void buildCstarGroups();
+
+    //! Update temperature-dependent symmetric matrix m_dt_T for getThermalDiffCoeffs()
+    void updateThermalDiff_T();
+
+    struct CstarPolyGroup {
+        int ipoly = 0;
+        vector<size_t> k_idx;
+        vector<size_t> j_idx;
+        vector<double> log_eps_k;
+        vector<double> inv_mw_sum;
+    };
 
     //! vector of species thermal conductivities [W/m/K]
     /*!
@@ -167,6 +184,19 @@ protected:
 
     //! Update boolean for the mixture rule for the mixture thermal conductivity
     bool m_condmix_ok = false;
+
+    //! Last ThermoPhase::stateMFNumber() observed by update_C()
+    int m_stateMFNumber = -1;
+
+    //! Cached temperature-dependent symmetric matrix for MixTransport::getThermalDiffCoeffs:
+    //! m_dt_T(k, j) = (1.2 * C*_{kj} - 1.0) / (m_bdiff(k, j) * (M_k + M_j)) for k != j, 0 on diag
+    DenseMatrix m_dt_T;
+    bool m_dt_T_ok = false;
+
+    //! Species pairs grouped by m_poly[k][j] for vectorized Horner evaluation of C*
+    vector<CstarPolyGroup> m_cstar_groups;
+    vector<double> m_cstar_buf;
+    bool m_cstar_groups_ok = false;
 };
 }
 #endif

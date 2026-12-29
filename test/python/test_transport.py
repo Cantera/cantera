@@ -285,6 +285,37 @@ class TestTransport:
         phase.set_collision_integral_polynomial(kO2, kO2, *coll_polys_O2, actualT=False)
         assert get_cond("O2") == cond1_O2  # back to original
 
+    def test_multicomponent_viscosity_composition_change(self):
+        # Regression test: MultiTransport::viscosity() must recompute when
+        # mole fractions change at constant temperature (including A -> B -> A
+        # after thermal_conductivity updates m_molefracs_last).
+        gas_mix = ct.Solution('h2o2.yaml', transport_model='mixture-averaged')
+        gas_multi = ct.Solution('h2o2.yaml', transport_model='multicomponent')
+
+        compositions = [
+            'H2:0.5, O2:0.25, AR:0.25',
+            'H2:0.05, O2:0.15, H2O:0.8',
+            'H2:0.5, O2:0.25, AR:0.25',
+            'AR:0.9, H2:0.1',
+        ]
+        T = 1200.0
+        P = ct.one_atm
+
+        viscs_multi = []
+        for i, comp in enumerate(compositions):
+            gas_mix.TPX = T, P, comp
+            gas_multi.TPX = T, P, comp
+            if i == 0:
+                _ = gas_multi.thermal_conductivity
+            v_mix = gas_mix.viscosity
+            v_multi = gas_multi.viscosity
+            assert v_multi == approx(v_mix, rel=1e-12)
+            viscs_multi.append(v_multi)
+
+        assert viscs_multi[0] != viscs_multi[1]
+        assert viscs_multi[2] == approx(viscs_multi[0], rel=1e-12)
+        assert viscs_multi[3] != viscs_multi[0]
+
 
 class TestIonTransport:
 

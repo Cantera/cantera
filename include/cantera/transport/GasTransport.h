@@ -10,6 +10,7 @@
 
 #include "Transport.h"
 #include "cantera/numerics/DenseMatrix.h"
+#include <array>
 
 namespace Cantera
 {
@@ -172,6 +173,12 @@ protected:
      */
     virtual void updateDiff_T();
 
+    //! Precompute division-free column-major viscosity factors for updateViscosity_T()
+    void initViscosityFactors();
+
+    //! Pack m_diffcoeffs into contiguous SoA arrays for vectorized updateDiff_T()
+    void packDiffCoeffs();
+
     //! @name Initialization
     //! @{
 
@@ -306,6 +313,29 @@ protected:
 
     //! work space length = #m_nsp
     vector<double> m_spwork;
+
+    //! Additional scratch work spaces of length #m_nsp for diffusion and
+    //! thermal diffusion calculations
+    vector<double> m_diffwork1;
+    vector<double> m_diffwork2;
+
+    //! Precomputed 1 / (sqrt(8) * m_wratkj1(j, k)) stored column-major at (k, j)
+    DenseMatrix m_inv_sqrt8_wratkj1;
+
+    //! Scratch buffers for division-free updateViscosity_T()
+    vector<double> m_inv_sqvisc;
+    vector<double> m_visc_over_mw;
+    vector<double> m_mw_over_visc;
+
+    //! Reciprocal binary diffusion matrix: m_rbdiff(i, j) = 1 / m_bdiff(i, j) for i != j,
+    //! and 0 on the diagonal. Used for BLAS/Eigen DGEMV in getMixDiffCoeffs*().
+    DenseMatrix m_rbdiff;
+
+    //! Structure-of-Arrays (SoA) packed copy of m_diffcoeffs for vectorized updateDiff_T()
+    std::array<vector<double>, 5> m_diffcoeffs_soa;
+    vector<double> m_bdiff_pair_buf;
+    vector<double> m_rbdiff_pair_buf;
+    bool m_diffcoeffs_soa_ok = false;
 
     //! vector of species viscosities [Pa·s]. These are used in Wilke's
     //! rule to calculate the viscosity of the solution. length = #m_nsp.
