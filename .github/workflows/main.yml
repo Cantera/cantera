@@ -337,7 +337,7 @@ jobs:
         path: interfaces/dotnet/coveragereport*
         retention-days: 5
     - name: Upload Coverage to Codecov
-      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
       with:
         verbose: true
         files: ./coverage.xml,./build/pycov.xml,./interfaces/dotnet/coverage.cobertura.xml
@@ -396,7 +396,7 @@ jobs:
           mypy --config-file interfaces/cython/pyproject.toml \
             --cobertura-xml-report type_check/ interfaces/cython/cantera
       - name: Summarize the report
-        uses: danielpalme/ReportGenerator-GitHub-Action@70c37c4d588cff5bf9cf190830c6f01dfcfb884b # v5.6.1
+        uses: danielpalme/ReportGenerator-GitHub-Action@88efc4cb9f41da9b7607cac7859e842453cf97ff # v5.6.5
         with:
           reports: './type_check/cobertura.xml'
           targetdir: './type_check'
@@ -1254,11 +1254,11 @@ jobs:
         choco install visualstudio2022-workload-vctools -y --no-progress
       if: runner.os == 'Windows' && matrix.release == 'R2024b'
     - name: Set up MATLAB
-      uses: matlab-actions/setup-matlab@561cd5a9cb2e0fad85552fa38f63101ac36c8e17 # v3.2.0
+      uses: matlab-actions/setup-matlab@31e8a613854930ab264642ff7484d4461689f95c # v3.2.1
       with:
         release: ${{ matrix.release }}
     - name: Build MATLAB C++ Interface
-      uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3.3.0
+      uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3.4.1
       with:
         command: |
           disp("MATLAB version: " + version);
@@ -1269,7 +1269,7 @@ jobs:
           addpath(genpath(ctToolboxDir));
           ct.buildInterface(ctToolboxDir, ctIncludeDir, ctLibDir);
     - name: Run tests
-      uses: matlab-actions/run-tests@214a16e600ef2c705a4b2dd6c0794dc6957682a9 # v3.3.0
+      uses: matlab-actions/run-tests@8ab5568e6cc4a7b38dfedb9b9cbbcbeeb75889d0 # v3.5.1
       env:
         # Temporary: on Linux, MATLAB cannot load the library built with system
         # dependencies in-process, because the libcurl bundled with MATLAB lacks
@@ -1280,7 +1280,7 @@ jobs:
         source-folder: interfaces/matlab
         code-coverage-cobertura: matlab-coverage.xml
     - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
       with:
         files: ./matlab-coverage.xml
         disable_search: true
